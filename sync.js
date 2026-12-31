@@ -16,7 +16,7 @@
   const q = tab => "'" + tab.replace(/'/g, "''") + "'";
   const FIRST = 1700;
 
-  const readInput = g => ({ spreadsheetId: g.id, ranges: [q(g.tab) + '!A1:Z1', q(g.tab) + `!A${FIRST}:Z`], fields: ['sheets.properties.sheetId', 'sheets.properties.gridProperties.rowCount', 'sheets.merges', 'sheets.data.startRow', 'sheets.data.rowData.values.formattedValue'] });
+  const readInput = g => ({ spreadsheetId: g.id, ranges: [q(g.tab) + '!A1:AC1', q(g.tab) + `!A${FIRST}:AC`], fields: ['sheets.properties.sheetId', 'sheets.properties.gridProperties.rowCount', 'sheets.merges', 'sheets.data.startRow', 'sheets.data.rowData.values.formattedValue'] });
   const colorInput = (g, cells) => ({ spreadsheetId: g.id, ranges: cells.map(c => `${q(g.tab)}!${colL(c.x)}${c.y + 1}`), fields: ['sheets.data.startRow', 'sheets.data.startColumn', 'sheets.data.rowData.values.formattedValue', 'sheets.data.rowData.values.userEnteredFormat.backgroundColor'] });
 
   const MO = ['janv', 'fev', 'mars', 'avr', 'mai', 'juin', 'juil', 'aou', 'sept', 'oct', 'nov', 'dec'];
@@ -39,7 +39,8 @@
     for (const r of rooms) {
       const x = r.col ? heads.indexOf(norm(r.col)) : -1; if (x < 0) continue;
       cols[x] = { room: r.id, off: 0 }; byRoom[r.id] = [x];
-      if (!heads[x + 1] && x + 1 < 26) { cols[x + 1] = { room: r.id, off: 1 }; byRoom[r.id].push(x + 1); }
+      /* Colonnes sans titre juste à droite : une pour « à côté » d'une salle, deux pour les présences (3 en même temps) */
+      for (let o = 1; o <= (r.suivi ? 2 : 1) && !heads[x + o] && heads.slice(x + o).some(Boolean); o++) { cols[x + o] = { room: r.id, off: o }; byRoom[r.id].push(x + o); }
     }
     let lastRow = y0 + rows.length - 1; while (lastRow > y0 && !txt(lastRow - y0, 0)) lastRow--; // dernière ligne datée
     const occ = new Map(), mg = new Map();
@@ -94,8 +95,8 @@
     req.push({ copyPaste: { source: G(y0 - 7, y0, 0, 1), destination: G(y0, y1, 0, 1), pasteType: 'PASTE_FORMAT' } });
     const rows = []; for (let y = y0; y < y1; y++) rows.push({ values: [{ userEnteredValue: { numberValue: P.dayOf(y) + 25569 } }] });
     req.push({ updateCells: { start: { sheetId: sid, rowIndex: y0, columnIndex: 0 }, rows, fields: 'userEnteredValue' } });
-    req.push({ repeatCell: { range: G(y0, y1, 1, 26), cell: {}, fields: 'userEnteredFormat.backgroundColorStyle' } });
-    for (let y = y0; y < y1; y++) { const w = new Date(P.dayOf(y) * DAY).getUTCDay(); if (w !== 6 && !(w === 0 && y === y0)) continue; req.push({ repeatCell: { range: G(y, Math.min(y1, y + (w === 6 ? 2 : 1)), 1, 26), cell: { userEnteredFormat: { backgroundColorStyle: { rgbColor: rgb('#d9d9d9') } } }, fields: 'userEnteredFormat.backgroundColorStyle' } }); }
+    req.push({ repeatCell: { range: G(y0, y1, 1, 27), cell: {}, fields: 'userEnteredFormat.backgroundColorStyle' } });
+    for (let y = y0; y < y1; y++) { const w = new Date(P.dayOf(y) * DAY).getUTCDay(); if (w !== 6 && !(w === 0 && y === y0)) continue; req.push({ repeatCell: { range: G(y, Math.min(y1, y + (w === 6 ? 2 : 1)), 1, 27), cell: { userEnteredFormat: { backgroundColorStyle: { rgbColor: rgb('#d9d9d9') } } }, fields: 'userEnteredFormat.backgroundColorStyle' } }); }
     P.last = y1; return req;
   }
 
@@ -105,15 +106,16 @@
     const take = s => { const c = S.get(s); if (!c || taken.has(c.id)) return null; taken.add(c.id); return c; };
     const out = {}, push = [], clear = [], upd = [], del = [], add = [], pb = [];
     const link = (id, c, k) => out[id] = { room: c.room, off: c.off, start: c.start, end: c.end, lab: c.lab, color: c.color, k };
-    const proj = (d, L) => ({ room: d.room, off: R(d.room)?.suivi ? (L?.room === d.room && !d.off ? L.off : d.off || 0) : d.annexe ? 1 : 0, start: d.start, end: d.end, lab: L && L.k === key(d) ? L.lab : gen(d), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color.toLowerCase() : GREY });
+    const proj = (d, L) => ({ room: d.room, off: R(d.room)?.suivi ? (L?.room === d.room ? L.off : 0) : d.annexe ? 1 : 0, start: d.start, end: d.end, lab: L && L.k === key(d) ? L.lab : gen(d), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color.toLowerCase() : GREY });
     const known = new Map(), people = new Set(), ids = new Set(docs.map(d => d.id));
-    for (const d of docs) { if (d.montage) people.add(norm(d.montage)); const L = liens[d.id]; if (L && L.k === key(d) && !R(d.room)?.suivi && !d.annexe) known.set(L.lab, { film: d.film || '', montage: d.montage || '', prod: d.prod || '', option: !!d.option }); }
+    for (const d of docs) { if (d.montage) people.add(norm(d.montage)); const L = liens[d.id]; if (L && L.k === key(d) && !R(d.room)?.suivi) known.set(L.lab, { film: d.film || '', montage: d.montage || '', prod: d.prod || '', option: !!d.option }); }
     let todo = [];
     for (const d of docs) {
       const L = liens[d.id], p = proj(d, L), old = d.start < cut, no = P.byRoom[d.room]?.[p.off] === undefined;
       if (old && !L) continue;
-      if (old || no) { if (L) { take(sig(L)); out[d.id] = L; } pb.push({ id: d.id, t: d.title, w: old ? 'avant le début de la zone reliée' : 'cette salle n’a pas de colonne dans Google' }); continue; }
-      const c = take(sig(p)); if (c) link(d.id, c, key(d)); else todo.push({ d, L, p });
+      if (old || no) { if (L) { take(sig(L)); out[d.id] = L; } pb.push({ id: d.id, t: d.title, w: old ? 'avant le début de la zone reliée' : p.off ? 'cette salle n’a pas de deuxième colonne dans Google, on ne peut rien y placer à côté' : 'cette salle n’a pas de colonne dans Google' }); continue; }
+      let c = take(sig(p)); if (!c && !L && R(d.room)?.suivi) for (let o = 1; o < P.byRoom[d.room].length && !c; o++) c = take(sig({ ...p, off: o }));
+      if (c) link(d.id, c, key(d)); else todo.push({ d, L, p });
     }
     todo = todo.filter(t => {
       if (!t.L) { push.push({ d: t.d, to: t.p }); return false; }
@@ -130,11 +132,11 @@
     pairs.sort((a, b) => b.s - a.s);
     for (const { t, c } of pairs) {
       if (t.done || taken.has(c.id)) continue; t.done = true; taken.add(c.id);
-      const suivi = !!R(c.room)?.suivi, ax = !suivi && c.off === 1, f = c.lab === t.L.lab && t.L.k === key(t.d) ? { film: t.d.film || '', montage: t.d.montage || '', prod: t.d.prod || '', option: !!t.d.option } : fields(c.lab, suivi || ax, known, people);
+      const suivi = !!R(c.room)?.suivi, ax = !suivi && c.off === 1, f = c.lab === t.L.lab && t.L.k === key(t.d) ? { film: t.d.film || '', montage: t.d.montage || '', prod: t.d.prod || '', option: !!t.d.option } : fields(c.lab, suivi, known, people);
       const n = make(c, f, t.d.note, ax); upd.push({ id: t.d.id, data: n }); link(t.d.id, c, key(n));
     }
     for (const t of todo) if (!t.done) { if (sig(t.p) !== sig(t.L)) push.push({ d: t.d, to: t.p }); else del.push({ id: t.d.id, t: t.d.title }); }
-    for (const c of P.cells) if (!taken.has(c.id)) { const suivi = !!R(c.room)?.suivi, ax = !suivi && c.off === 1; add.push({ c, data: make(c, fields(c.lab, suivi || ax, known, people), '', ax) }); }
+    for (const c of P.cells) if (!taken.has(c.id)) { const suivi = !!R(c.room)?.suivi, ax = !suivi && c.off === 1; add.push({ c, data: make(c, fields(c.lab, suivi, known, people), '', ax) }); }
 
     /* Une case occupée dans Google n'est jamais écrasée */
     let act = push.map(p => { const x = P.byRoom[p.to.room][p.to.off], y = P.rowOf(p.to.start), y1 = P.rowOf(p.to.end) + 1; return { ...p, x, y, y1, bad: y1 > P.last ? 'la feuille Google s’arrête avant cette date' : '' }; });
@@ -142,7 +144,10 @@
       again = false; const freed = new Set(clear.map(c => c.from.id)); act.forEach(p => !p.bad && p.from && freed.add(p.from.id));
       const used = new Map();
       for (const p of act) { if (p.bad) continue;
-        for (let y = p.y; y < p.y1; y++) { const c = y + ',' + p.x, o = P.occ.get(c); if ((o && !freed.has(o)) || used.has(c)) { p.bad = 'la case est déjà occupée dans Google'; again = true; break; } }
+        const s = R(p.to.room)?.suivi, X = P.byRoom[p.to.room], libre = x => { for (let y = p.y; y < p.y1; y++) { const c = y + ',' + x, o = P.occ.get(c); if ((o && !freed.has(o)) || used.has(c)) return false; } return true; };
+        const x = (s ? [p.x, ...X] : [p.x]).find(libre);
+        if (x === undefined) { p.bad = s ? `il y a déjà ${X.length} inscriptions en même temps dans cette colonne` : 'la case est déjà occupée dans Google'; again = true; }
+        else if (x !== p.x) { p.x = x; p.to = { ...p.to, off: X.indexOf(x) }; }
         if (!p.bad) for (let y = p.y; y < p.y1; y++) used.set(y + ',' + p.x, 1);
       }
     }

@@ -47,7 +47,7 @@
       if (!m.some(s => s.title === C.TAB)) throw { sync: 'onglet' }; meta = m;
     }
     const has = meta.some(s => s.title === NAMES), u = new URLSearchParams({ fields: ['properties.sheetId', 'properties.title', 'properties.gridProperties.rowCount', 'merges', 'data.startRow', 'data.rowData.values.formattedValue', 'data.rowData.values.note', 'data.rowData.values.userEnteredFormat.backgroundColor'].map(f => 'sheets.' + f).join() });
-    u.append('ranges', q(C.TAB) + '!A1:Z1'); u.append('ranges', q(C.TAB) + `!A${from}:Z`); if (has) u.append('ranges', q(NAMES) + '!A2:E');
+    u.append('ranges', q(C.TAB) + '!A1:AC1'); u.append('ranges', q(C.TAB) + `!A${from}:AC`); if (has) u.append('ranges', q(NAMES) + '!A2:E');
     const R = await call(API + '?' + u), sh = R.sheets.find(s => s.properties.title === C.TAB), nm = R.sheets.find(s => s.properties.title === NAMES);
     if (sh.data[1].startRow === undefined) sh.data[1].startRow = 0;
     const heads = (sh.data[0].rowData?.[0]?.values || []).map(c => (c?.formattedValue || '').replace(/\s+/g, ' ').trim());
@@ -57,7 +57,7 @@
     const P = Y.parse(sh, rooms, '0000'), y0 = sh.data[1].startRow;
     for (const c of P.cells) {
       const v = sh.data[1].rowData[c.y - y0].values[c.x], s = !!rooms.find(r => r.id === c.room)?.suivi, ax = !s && c.off === 1;
-      c.color = color(v); c.data = { ...Y.make(c, Y.fields(c.lab, s || ax, known, people), v.note, ax), id: `${c.room}_${c.off}_${c.start}`, lab: c.lab, off: c.off };
+      c.color = color(v); c.data = { ...Y.make(c, Y.fields(c.lab, s, known, people), v.note, ax), id: `${c.room}_${c.off}_${c.start}`, lab: c.lab, off: c.off };
     }
     P.y0 = y0; return P;
   }
@@ -79,14 +79,13 @@
     const c = P.cells.filter(x => !mine.has(Y.sig(x)) && blocks(x.data) && items.some(i => blocks(i.data) && i.data.room === x.room && hit(i.data, x))).map(x => x.data);
     if (c.length) throw { conflict: c };
     const ext = Y.extend(P, items.reduce((m, i) => i.data.end > m ? i.data.end : m, ''));
-    const go = () => Y.plan(P, items.map(i => ({ ...i.data, id: i.id })), L, rooms, '0000', true); let z = go();
-    if (z.pb.length) { for (const i of items) if (z.pb.some(p => p.id === i.id) && P.byRoom[i.data.room]?.length > 1 && !blocks(i.data) && !i.data.annexe) i.data.off = 1; z = go(); }
+    const go = () => Y.plan(P, items.map(i => ({ ...i.data, id: i.id })), L, rooms, '0000', true); const z = go();
     if (z.pb.length) { const w = z.pb[0].w; throw { pb: w[0].toUpperCase() + w.slice(1) + '.' }; }
     const req = [...ext, ...z.req];
     for (const i of items) if (L[i.id] && Y.sig(L[i.id]) === Y.sig(z.liens[i.id]) && (was.get(i.id).note || '') !== (i.data.note || '')) { const x = P.cells.find(c => Y.sig(c) === Y.sig(L[i.id])); req.push({ updateCells: { start: { sheetId: P.sheetId, rowIndex: x.y, columnIndex: x.x }, rows: [{ values: [{ note: i.data.note || '' }] }], fields: 'note' } }); }
     /* Libellé que la relecture ne saurait pas redécouper : on le note dans l'onglet technique */
     const add = new Map();
-    for (const i of items) { if (!blocks(i.data)) continue; const lab = z.liens[i.id].lab, f = Y.fields(lab, false, known, people); if (Y.key(f) !== Y.key(i.data)) add.set(lab, i.data); }
+    for (const i of items) { if (rooms.find(r => r.id === i.data.room)?.suivi) continue; const lab = z.liens[i.id].lab, f = Y.fields(lab, false, known, people); if (Y.key(f) !== Y.key(i.data)) add.set(lab, i.data); }
     if (add.size) {
       let id = meta.find(s => s.title === NAMES)?.sheetId; const cell = v => ({ userEnteredValue: { stringValue: v } }), rows = [...add].map(([l, d]) => ({ values: [l, d.film || '', d.montage || '', d.prod || '', d.option ? 'oui' : ''].map(cell) }));
       if (id === undefined) { id = 1 + Math.floor(Math.random() * 1e9); req.push({ addSheet: { properties: { sheetId: id, title: NAMES, hidden: true } } }); rows.unshift({ values: ['Libellé', 'Film', 'Montage', 'Production', 'Option'].map(cell) }); }
@@ -98,5 +97,6 @@
   }
   async function who() { let e = ls.get('email'); if (!e) { e = (await call('https://www.googleapis.com/oauth2/v3/userinfo')).email; ls.set('email', e); } return e; }
   const out = () => { const t = ls.get('token')?.t; ['token', 'email', 'copie', 'state'].forEach(k => ls.set(k, null)); if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST', mode: 'no-cors' }).catch(() => {}); };
-  window.LFBGoogle = { ready: !/^A_REMPLIR/.test(C.CLIENT_ID), back, signIn, left, load, store: i => write(i, []), remove: ids => write([], ids.map(id => ({ id }))), who, out, ls, link: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(C.SHEET_ID)}/edit` };
+  const raw = (m, a, f) => m === 'get' ? (u => { a.forEach(r => u.append('ranges', r)); return call(API + '?' + u); })(new URLSearchParams({ fields: f.join() })) : call(API + ':batchUpdate', { requests: a });
+  window.LFBGoogle = { raw, ready: !/^A_REMPLIR/.test(C.CLIENT_ID), back, signIn, left, load, store: i => write(i, []), remove: ids => write([], ids.map(id => ({ id }))), who, out, ls, link: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(C.SHEET_ID)}/edit` };
 })();

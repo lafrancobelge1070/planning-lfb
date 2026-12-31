@@ -15,6 +15,8 @@ const Z=window.LFBGoogle;let canW=false,until='',seenAt=0,busy=false,hidden=new 
 const me='t'+Math.random().toString(36).slice(2);
 const room=id=>rooms.find(r=>r.id===id),rname=id=>room(id)?.name||'Salle supprimée';
 const blocks=b=>!b.annexe&&!room(b.room)?.suivi;
+/* Une réservation posée à côté compte aussi, si elle a un film et un monteur */
+const suivi=b=>!!room(b.room)?.suivi,compte=b=>!suivi(b)&&(!b.annexe||!!(b.film&&b.montage));
 const hit=(a,b)=>a.start<=b.end&&b.start<=a.end;
 const all=()=>old.concat(live);
 /* « TITRE-3 » : le numéro écrit à la main est remplacé par celui que l'application calcule */
@@ -28,10 +30,11 @@ let WEEKS=10;
 
 function render(){
   document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
-  $('nav').hidden=S.view==='recherche'||(S.view==='films'&&!!S.film);$('snav').hidden=S.view!=='recherche';
-  $('add').hidden=!canW||!rooms.length;$('cfg').hidden=!rooms.length;
+  $('nav').hidden=S.view==='recherche'||S.view==='todo'||(S.view==='films'&&!!S.film);$('snav').hidden=S.view!=='recherche';
+  const nt=(taches||[]).filter(t=>!t.ok).length;$('todo').textContent=nt?'TODO '+nt:'TODO';$('todo').hidden=!rooms.length;
+  $('add').hidden=!canW||!rooms.length||S.view==='todo';$('cfg').hidden=!rooms.length;
   if(document.activeElement!==$('goto'))$('goto').value=iso(S.day);
-  ({planning,mois,films,jour,recherche})[S.view]();
+  ({planning,mois,films,jour,todo,recherche})[S.view]();
 }
 function planning(){
   /* Défile jusqu'à 6 mois après la dernière réservation */
@@ -39,7 +42,9 @@ function planning(){
   const n=WEEKS*7,z=a+n-1,t=today(),V=$('view');let dc='';
   $('per').textContent=fy(a)+' au '+fy(z);
   const vis=rooms.filter(r=>!r.cache),A=iso(a),Z=iso(z);
-  let h=`<div class="g" style="min-width:${104+vis.reduce((s,r)=>s+(r.suivi?160:118),0)}px;grid-template-columns:104px ${vis.map(r=>`minmax(${r.suivi?160:118}px,1fr)`).join(' ')};grid-template-rows:44px"><div class="h corner" style="grid-area:1/1"></div>`;
+  /* Une colonne s'élargit quand plusieurs personnes y sont en même temps */
+  const larg=r=>{const E=[];all().filter(b=>b.room===r.id&&b.start<=Z&&b.end>=A).sort((x,y)=>x.start<y.start?-1:1).forEach(b=>{let l=E.findIndex(e=>e<b.start);if(l<0)l=E.length;E[l]=b.end});return r.suivi?Math.max(160,E.length*88):E.length>1?176:118};
+  let h=`<div class="g" style="min-width:${104+vis.reduce((s,r)=>s+larg(r),0)}px;grid-template-columns:104px ${vis.map(r=>`minmax(${larg(r)}px,1fr)`).join(' ')};grid-template-rows:44px"><div class="h corner" style="grid-area:1/1"></div>`;
   vis.forEach((r,i)=>h+=`<div class="h ${r.suivi?'s':''}" style="grid-area:1/${i+2}">${esc(r.name)}</div>`);
   for(let i=0;i<n;i++){const d=a+i,w=wd(d),k=(w>4?' we':'')+(w?'':' mo')+(d===t?' now':'');
     h+=`<div class="r${k}" style="grid-row:${i+2}"></div>`;dc+=`<div class="d${k}">${fd(d)}</div>`}
@@ -49,7 +54,7 @@ function planning(){
     const L=all().filter(b=>b.room===r.id&&b.start<=Z&&b.end>=A).sort((x,y)=>x.start<y.start?-1:1);
     const ends=[];L.forEach(b=>{let l=ends.findIndex(e=>e<b.start);if(l<0)l=ends.length;ends[l]=b.end;b._l=l});
     L.forEach(b=>{const m=L.filter(o=>hit(o,b)).reduce((x,o)=>Math.max(x,o._l+1),1),s=Math.max(num(b.start),a)-a,e=Math.min(num(b.end),z)-a;
-      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''}" data-b="${esc(b.id)}" title="${esc([b.title,span(b),wt(b)].filter(Boolean).join(' · '))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}"><span>${wk(b)?`<u>${wk(b).n}</u>`:''}${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
+      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''} ${wk(b)&&s===e?'nw':''}" data-b="${esc(b.id)}" title="${esc([b.title,span(b),wt(b)].filter(Boolean).join(' · '))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}"><span>${wk(b)?`<u>${wk(b).n}</u>`:''}${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
   });
   const k=S.view+a,x=V.scrollLeft,y=V.scrollTop;V.innerHTML=h+'</div>';
   if(lastPlan===k){V.scrollLeft=x;V.scrollTop=y}else{V.scrollTop=0;V.scrollLeft=x}
@@ -85,7 +90,7 @@ function mois(){
   frise(rooms.filter(r=>!r.cache).map(r=>({id:r.id,s:r.suivi,items:m.filter(b=>b.room===r.id),head:`<div class="gl">${esc(r.name)}</div>`})),innerWidth<700?100:118,b=>esc([nu(b.film)||b.montage||b.title,b.film&&b.montage].filter(Boolean).join(' · ')),'Aucune salle à afficher.');
 }
 function parFilm(){
-  const L=all().filter(blocks),nom=b=>b.film||(b.montage?'Sans film : '+b.montage:b.title),base=nu;
+  const L=all().filter(compte),nom=b=>b.film||(b.montage?'Sans film : '+b.montage:b.title),base=nu;
   const M=new Map();
   for(const b of L){const x=nom(b),id=norm(base(x));if(!M.has(id))M.set(id,{id,name:base(x),items:[]});M.get(id).items.push(b)}
   return M;
@@ -110,7 +115,7 @@ function fiche(f){
 const mots=t=>norm(t).split(/[^a-z0-9]+/).filter(Boolean).sort().join(' '),gens=b=>String(b.montage||'').split(/\s*(?:[\/,&+]|\bet\b)\s*/).filter(Boolean);
 function compter(list){
   const G=new Map(),M=new Map();
-  for(const b of list){if(!blocks(b))continue;const P=b.film||b.montage?gens(b):[],F=b.film||b.montage?nu(b.film):b.title;
+  for(const b of list){if(!compte(b))continue;const P=b.film||b.montage?gens(b):[],F=b.film||b.montage?nu(b.film):b.title;
     for(const p of P.length?P:['']){const k=mots(F+' '+p);if(!G.has(k))G.set(k,{p,L:[]});const g=G.get(k);g.p||=p;g.L.push(b)}}
   for(const {p,L} of G.values()){
     const W=[...new Set(L.flatMap(b=>{const o=[];for(let w=mon(num(b.start));w<=num(b.end);w+=7)o.push(w);return o}))].sort((x,y)=>x-y),S=[],at=new Map();
@@ -143,7 +148,7 @@ function jour(){
     h+=`<h2>${s?'Présences, prêts et travaux':lib+(lib>1?' salles libres sur ':' salle libre sur ')+R.length}</h2>`;
     for(const r of R){const L=on(r),f=!L.some(blocks);
       if(s&&!L.length&&!canW)continue;
-      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||!L.length)?(canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':S.clip?'Libre, coller':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
+      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||L.length<3)?(canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':S.clip?'Libre, coller':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
   }
   $('view').innerHTML=h+'</div>';
 }
@@ -151,7 +156,7 @@ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 function recherche(){
   lastPlan='';const w=norm(S.q).split(/\s+/).filter(Boolean),T=iso(today());
   const L=all().filter(b=>w.length?w.every(x=>norm(b.title+' '+b.note+' '+rname(b.room)).includes(x)):b.end>=T).sort((x,y)=>x.start<y.start?-1:1);
-  const up=L.filter(b=>b.end>=T),pa=L.filter(b=>b.end<T).reverse(),days=L.filter(blocks).reduce((s,b)=>s+num(b.end)-num(b.start)+1,0);
+  const up=L.filter(b=>b.end>=T),pa=L.filter(b=>b.end<T).reverse(),days=L.filter(compte).reduce((s,b)=>s+num(b.end)-num(b.start)+1,0);
   const ul=(t,l)=>l.length?`<h2>${t} (${l.length})</h2>`+l.slice(0,150).map(b=>card(b,1)).join('')+(l.length>150?'<p>Affinez la recherche pour voir la suite.</p>':''):'';
   $('view').innerHTML=`<div class="list">${w.length?`<h2>${L.length} résultat${L.length>1?'s':''}, ${days} jour${days>1?'s':''} de salle au total</h2>`:''}${ul('En cours et à venir',up)}${ul('Passées',pa)}${L.length?'':'<p>Aucune réservation ne correspond.</p>'}</div>`;
 }
@@ -167,10 +172,10 @@ function open(b,ro){
   for(const k of ['film','montage','prod'])$('k-'+k).innerHTML=[...new Set(live.filter(x=>blocks(x)).map(x=>k==='film'?nu(x.film):x[k]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'fr')).map(x=>`<option value="${esc(x)}">`).join('');
   if(ro&&b.title&&!b.film&&!b.montage)b={...b,film:b.title};
   FI.forEach(k=>{const e=$('f-'+k);if(e.type==='checkbox')e.checked=!!b[k];else e.value=b[k]??(k==='rep'?'1':'');e.disabled=!!ro});
-  $('rep').hidden=!n;$('del').hidden=n||ro;$('copy').hidden=n||!canW;$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
+  $('rep').hidden=!n;$('del').hidden=n||ro;$('copy').hidden=n||!canW;const jr=n||ro?null:Math.min(num(b.end),Math.max(num(b.start),S.at??num(b.start)));$('plus').hidden=jr===null;if(jr!==null){$('plus').textContent='Ajouter autre chose : '+rname(b.room)+', '+fd(jr);$('plus').onclick=()=>open(fresh(b.room,jr))}$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
   if(!$('dlg').open)$('dlg').showModal();
 }
-function kind(){const s=!blocks(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s);$('f-wi').hidden=$('f-weekend').parentElement.hidden=s||S.form.ro}
+function kind(){const s=suivi(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s);$('f-wi').hidden=$('f-weekend').parentElement.hidden=s||S.form.annexe||S.form.ro}
 function sw(){const c=hex(S.form.color);$('sw').innerHTML=[...new Set([c,...PAL])].map(x=>`<button type="button" data-c="${x}" aria-label="Couleur ${x}" aria-pressed="${x===c}" style="background:${x}"></button>`).join('')}
 const fresh=(r,s,e)=>({film:'',montage:'',prod:'',room:r||rooms.find(x=>!x.cache)?.id,start:iso(s),end:iso(e??s),color:'#d5d8dd',option:false,annexe:false,note:'',rep:'1',weekend:we(s)||we(e??s)});
 $('fm').addEventListener('input',e=>{
@@ -181,7 +186,7 @@ $('fm').addEventListener('input',e=>{
 });
 $('sw').onclick=e=>{const c=e.target.dataset.c;if(c){S.form.color=c;S.form.picked=true;sw()}};
 const fail=(h)=>{$('err').innerHTML=h;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'})};
-const body=f=>{const c=k=>(f[k]||'').trim(),s=!blocks(f),d={film:c('film'),montage:s?'':c('montage'),prod:s?'':c('prod')};return {...d,title:[d.film,d.montage,d.prod].filter(Boolean).join(' / '),room:f.room,start:f.start,end:f.end,color:hex(f.color),option:!!f.option,note:(f.note||'').trim(),...(f.annexe?{annexe:true}:{})}};
+const body=f=>{const c=k=>(f[k]||'').trim(),s=suivi(f),d={film:c('film'),montage:s?'':c('montage'),prod:s?'':c('prod')};return {...d,title:[d.film,d.montage,d.prod].filter(Boolean).join(' / '),room:f.room,start:f.start,end:f.end,color:hex(f.color),option:!!f.option,note:(f.note||'').trim(),...(f.annexe?{annexe:true}:{})}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function store(items){await Z.store(items);await refresh()}
 async function wipe(ids){await Z.remove(ids);await refresh()}
@@ -204,12 +209,34 @@ $('fm').onsubmit=async e=>{
   }catch(x){
     if(x.conflict){
       const lib=rooms.filter(r=>!r.cache&&!r.suivi&&r.id!==d.room&&!all().some(b=>b.id!==f.id&&b.room===r.id&&blocks(b)&&items.some(i=>hit(i.data,b))));
-      fail(`<b>${esc(rname(d.room))} est déjà prise :</b><br>${x.conflict.slice(0,4).map(b=>esc(b.title)+(b.option?' (option)':'')+', '+span(b)).join('<br>')}${lib.length?'<br>Libres sur ces dates :<br>'+lib.map(r=>`<button type="button" data-room="${esc(r.id)}">${esc(r.name)}</button>`).join(''):'<br>Aucune autre salle n’est libre sur ces dates.'}`);
+      fail(`<b>${esc(rname(d.room))} est déjà prise :</b><br>${x.conflict.slice(0,4).map(b=>esc(b.title)+(b.option?' (option)':'')+', '+span(b)).join('<br>')}<br>${coupe(items,x.conflict)?'<button type="button" data-act="couper">Insérer au milieu</button>':''}<button type="button" data-act="cote">Placer à côté</button><br><small>${coupe(items,x.conflict)?'Insérer coupe la réservation existante autour de la nouvelle. ':''}Placer à côté garde les deux en même temps.</small>${lib.length?'<br>Libres sur ces dates :<br>'+lib.map(r=>`<button type="button" data-room="${esc(r.id)}">${esc(r.name)}</button>`).join(''):'<br>Aucune autre salle n’est libre sur ces dates.'}`);
     }else{fail(why(x));oops(x)}
   }
   $('ok').disabled=false;
 };
-$('err').onclick=e=>{const r=e.target.dataset.room;if(r){S.form.room=r;$('f-room').value=r;kind();$('err').hidden=true}};
+/* Salle déjà prise : couper la réservation existante autour de la nouvelle, ou mettre les deux côte à côte */
+let attente=null;
+function coupe(items,conf){
+  attente={items,was:S.form.id&&live.find(b=>b.id===S.form.id)};const X=conf.map(c=>live.find(b=>b.id===c.id));if(X.some(x=>!x))return false;
+  const N=items.filter(i=>blocks(i.data)),pris=d=>N.some(i=>num(i.data.start)<=d&&d<=num(i.data.end)),out=[];
+  for(const x of X){const o=[];for(let d=num(x.start);d<=num(x.end);d++){if(pris(d))continue;const l=o[o.length-1];if(l&&l[1]===d-1)l[1]=d;else o.push([d,d])}
+    if(!o.length)return false;out.push({x,segs:o.map(([s,e],i)=>({id:i?nid():x.id,data:{...body(x),start:iso(s),end:iso(e)}}))})}
+  attente.out=out;return true;
+}
+async function resoudre(mode){
+  const {items,was,out}=attente,bt=[...$('err').querySelectorAll('button')];bt.forEach(b=>b.disabled=true);
+  try{
+    if(mode==='cote'){const it=items.map(i=>({id:i.id,data:{...i.data,annexe:true}}));await store(it);$('dlg').close();toast('Ajoutée à côté',back(it,was))}
+    else{
+      const segs=out.flatMap(o=>o.segs);await store([...segs,...items]);$('dlg').close();
+      toast('Insérée au milieu',async()=>{
+        const plus=out.flatMap(o=>o.segs.slice(1)),neufs=was?items.slice(1):items;await wipe([...plus,...neufs].map(i=>i.id));
+        await store([...out.map(o=>({id:o.segs[0].id,data:body(o.x)})),...(was?[{id:items[0].id,data:body(was)}]:[])]);
+      });
+    }
+  }catch(x){fail(x.conflict?'La salle vient de changer. Fermez et recommencez.':why(x));oops(x)}
+}
+$('err').onclick=e=>{const a=e.target.dataset.act;if(a)return resoudre(a);const r=e.target.dataset.room;if(r){S.form.room=r;$('f-room').value=r;kind();$('err').hidden=true}};
 $('del').onclick=async()=>{const b=live.find(x=>x.id===S.form.id);if(!b)return $('dlg').close();
   $('del').disabled=true;try{await wipe([b.id]);$('dlg').close();toast('Réservation supprimée',()=>store([{id:'neuf',data:body(b)}]))}catch(x){fail(why(x));oops(x)}$('del').disabled=false};
 $('cancel').onclick=()=>$('dlg').close();$('dlg').addEventListener('close',()=>S.form=null);
@@ -237,7 +264,7 @@ function clip(b){
   if(b)$('clip').firstElementChild.textContent=`Copié : ${b.title} (${S.clip.n>1?S.clip.n+' jours':'1 jour'}). ${matchMedia('(hover:hover)').matches?'Cliquez sur':'Touchez'} une case libre pour coller.`;
 }
 $('clip').lastElementChild.onclick=()=>clip(null);
-$('copy').onclick=()=>{const b=all().find(x=>x.id===S.form?.id);$('dlg').close();if(!b)return;clip(b);if(S.view==='recherche'||S.view==='films'){S.film=null;S.view=innerWidth<700?'jour':'planning';render()}};
+$('copy').onclick=()=>{const b=all().find(x=>x.id===S.form?.id);$('dlg').close();if(!b)return;clip(b);if(S.view==='recherche'||S.view==='films'||S.view==='todo'){S.film=null;S.view=innerWidth<700?'jour':'planning';render()}};
 function paste(r,d){
   const {n,w,...c}=S.clip,P=place({...c,room:r},d,n,w),to={...P[0],end:P[P.length-1].end};
   if(!!room(r)?.suivi!==!!room(c.room)?.suivi)return toast('Cette copie ne peut pas être collée dans cette colonne.');
@@ -257,6 +284,51 @@ addEventListener('keydown',e=>{
   if(k==='v'&&S.clip&&over?.c.isConnected){e.preventDefault();paste(over.c.dataset.r,mon(S.day)+at(over.c,over.y))}
 });
 
+/* À faire : les tâches vivent dans l'onglet « À FAIRE » de la feuille Google (personne, tâche, échéance, fait) */
+let taches=null,equipe=[],terr='',tsid=0,trows=0,tq=Promise.resolve(),tedit=null;S.td={};
+const ONG="'À FAIRE'";
+async function lireT(){
+  const r=await brut('get',[ONG+'!A2:G'],['sheets.properties.sheetId','sheets.properties.gridProperties.rowCount','sheets.data.startRow','sheets.data.rowData.values.effectiveValue']),sh=r.sheets[0],o=[],eq=[];
+  tsid=sh.properties.sheetId;trows=sh.properties.gridProperties.rowCount;
+  (sh.data[0].rowData||[]).forEach((x,i)=>{const v=(x.values||[]).map(c=>c?.effectiveValue||{}),t=k=>String(v[k]?.stringValue??v[k]?.numberValue??'').trim();
+    if(t(6))eq.push(t(6));if(t(1))o.push({y:i+1,qui:t(0),texte:t(1),date:v[2]?.numberValue?iso(Math.floor(v[2].numberValue)-25569):'',ok:!!v[3]?.boolValue,id:t(4)||'l'+(i+1)})});
+  for(const t of o){const e=eq.find(n=>norm(n)===norm(t.qui));if(e)t.qui=e;else{t.qui=t.qui||'Sans personne';if(!eq.includes(t.qui))eq.push(t.qui)}}
+  return{o,eq};
+}
+const chargeT=()=>tq=tq.then(async()=>{try{const{o,eq}=await lireT();taches=o;equipe=eq;terr=''}catch(x){if(x?.auth)return oops(x);terr=x?.sans?'Reliez d’abord la feuille Google avec le bouton en haut de la page : la liste y est enregistrée.':'La liste n’a pas pu être lue. Vérifiez que l’onglet « À FAIRE » existe dans la feuille Google.'}draw()});
+const ligne=t=>({values:[{userEnteredValue:{stringValue:t.qui}},{userEnteredValue:{stringValue:t.texte}},t.date?{userEnteredValue:{numberValue:num(t.date)+25569}}:{},{userEnteredValue:{boolValue:!!t.ok}},{userEnteredValue:{stringValue:/^l\d/.test(t.id)?nidT():t.id}}]});
+const nidT=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+/* Relit l'onglet avant d'écrire, pour retrouver la bonne ligne même si quelqu'un en a ajouté ou supprimé */
+function ecrireT(quoi,t,avant){
+  const old=taches;taches=quoi==='add'?[...taches,t]:quoi==='del'?taches.filter(x=>x.id!==t.id):taches.map(x=>x.id===t.id?t:x);draw();
+  return tq=tq.then(async()=>{
+    try{
+      const {o}=await lireT(),req=[];let y;
+      if(quoi==='add'){y=Math.max(0,...o.map(x=>x.y))+1;if(y>=trows)req.push({appendDimension:{sheetId:tsid,dimension:'ROWS',length:50}})}
+      else{const x=o.find(x=>x.id===t.id&&!/^l\d/.test(t.id))||o.filter(x=>x.texte===avant.texte&&x.qui===avant.qui).sort((p,q)=>Math.abs(p.y-avant.y)-Math.abs(q.y-avant.y))[0];if(!x)throw{perdu:true};y=x.y}
+      req.push(quoi==='del'?{updateCells:{range:{sheetId:tsid,startRowIndex:y,endRowIndex:y+1,startColumnIndex:0,endColumnIndex:5},rows:[],fields:'userEnteredValue'}}:{updateCells:{start:{sheetId:tsid,rowIndex:y,columnIndex:0},rows:[ligne(t)],fields:'userEnteredValue'}});
+      await brut('update',req);const n=await lireT();taches=n.o;equipe=n.eq;
+    }catch(x){taches=old;toast(x?.perdu?'Cette tâche vient d’être modifiée ailleurs. La liste a été relue.':x?.sans?'Reliez d’abord la feuille Google.':why(x));oops(x);if(x?.perdu)chargeT()}
+    draw();
+  });
+}
+function todo(){
+  lastPlan='';const V=$('view'),T=iso(today());
+  if(!taches)return V.innerHTML=`<p style="padding:16px">${esc(terr||'Chargement de la liste…')}</p>`;
+  const f=document.activeElement,fi=f?.id?.startsWith('ta-')?[f.id,f.selectionStart]:null,det=[...V.querySelectorAll('details[open]')].map(d=>d.id),y=V.scrollTop;
+  const li=t=>`<div class="ta ${t.ok?'ok':''}"><label><input type="checkbox" data-t="${esc(t.id)}" aria-label="Fait : ${esc(t.texte)}" ${t.ok?'checked':''} ${canW?'':'disabled'}></label><button data-te="${esc(t.id)}">${esc(t.texte)}${t.date?`<small class="${!t.ok&&t.date<T?'late':''}">${!t.ok&&t.date<T?'En retard, ':'Pour le '}${fd(num(t.date))}</small>`:''}</button></div>`;
+  V.innerHTML=(terr?`<p style="padding:16px 16px 0;margin:0">${esc(terr)}</p>`:'')+`<div class="td">${equipe.map((n,i)=>{const L=taches.filter(t=>t.qui===n),A=L.filter(t=>!t.ok).sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:(a.date||'9')>(b.date||'9')?1:a.y-b.y),K=L.filter(t=>t.ok);
+    return `<section><h2>${esc(n)}<small>${A.length?A.length+' à faire':'Rien à faire'}</small></h2>${canW?`<form data-q="${esc(n)}"><input id="ta-${i}" maxlength="500" placeholder="Nouvelle tâche" aria-label="Nouvelle tâche pour ${esc(n)}" value="${esc(S.td[n]||'')}" autocomplete="off"><button aria-label="Ajouter">+</button></form>`:''}${A.map(li).join('')}${K.length?`<details id="td-${i}" ${det.includes('td-'+i)?'open':''}><summary>Faites (${K.length})</summary>${K.map(li).join('')}</details>`:''}</section>`}).join('')}</div>`;
+  V.scrollTop=y;if(fi){const e=$(fi[0]);e?.focus();e?.setSelectionRange(fi[1],fi[1])}
+}
+$('view').addEventListener('input',e=>{const n=e.target.closest('[data-q]')?.dataset.q;if(n!==undefined)S.td[n]=e.target.value});
+$('view').addEventListener('submit',e=>{const n=e.target.dataset.q;if(n===undefined)return;e.preventDefault();const x=(S.td[n]||'').trim();if(!x)return;S.td[n]='';ecrireT('add',{id:nidT(),y:1e6,qui:n,texte:x,date:'',ok:false})});
+$('view').addEventListener('change',e=>{const t=taches?.find(x=>x.id===e.target.dataset.t);if(t){const n={...t,ok:e.target.checked};ecrireT('maj',n,t);toast(n.ok?'Tâche faite':'Tâche à refaire',()=>{const c=taches.find(x=>x.texte===t.texte&&x.qui===t.qui&&x.ok===n.ok);return c&&ecrireT('maj',{...c,ok:t.ok},c)})}});
+$('view').addEventListener('click',e=>{const t=canW&&taches?.find(x=>x.id===e.target.closest('[data-te]')?.dataset.te);if(!t)return;tedit=t;$('t-texte').value=t.texte;$('t-qui').innerHTML=equipe.map(n=>`<option ${n===t.qui?'selected':''}>${esc(n)}</option>`).join('');$('t-date').value=t.date;$('tdlg').showModal()});
+$('tform').onsubmit=e=>{e.preventDefault();const x=$('t-texte').value.trim();if(!x)return;$('tdlg').close();ecrireT('maj',{...tedit,texte:x,qui:$('t-qui').value,date:$('t-date').value},tedit)};
+$('t-close').onclick=()=>$('tdlg').close();
+$('t-del').onclick=()=>{const t=tedit;$('tdlg').close();ecrireT('del',t,t);toast('Tâche supprimée',()=>ecrireT('add',{...t,id:nidT(),y:1e6}))};
+
 /* Réglages */
 $('cfg').onclick=()=>{$('rooms').innerHTML=rooms.map((r,i)=>`<div class="rm"><label><input type="checkbox" id="rv-${i}" data-i="${i}" ${r.cache?'':'checked'}>${esc(r.name)}</label></div>`).join('');$('cdlg').showModal()};
 $('rooms').oninput=e=>{const r=rooms[e.target.dataset.i];r.cache=!e.target.checked;hidden[r.cache?'add':'delete'](r.id);Z.ls.set('masquees',[...hidden]);render()};
@@ -266,13 +338,13 @@ $('csv').onclick=()=>{const q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download='Planning LFB.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* Navigation */
-document.querySelector('.tabs').onclick=e=>{const v=e.target.dataset.v;if(v){S.view=v;S.film=null;render();$('view').scrollTop=0;if(v==='recherche')$('q').focus()}};
+document.querySelector('.tabs').onclick=$('todo').onclick=e=>{const v=e.target.closest('[data-v]')?.dataset.v;if(v){S.view=v;S.film=null;render();$('view').scrollTop=0;if(v==='todo')chargeT();if(v==='recherche')$('q').focus()}};
 const go=n=>{if(Number.isFinite(n)){S.day=n;render()}};
 const pas=k=>go(S.view==='mois'||S.view==='films'?addM(S.day,3*k):S.day+k*(S.view==='jour'?7:28));$('prev').onclick=()=>pas(-1);$('next').onclick=()=>pas(1);$('now').onclick=()=>{lastPlan='';go(today())};
 $('goto').onchange=e=>{if(e.target.value){lastPlan='';go(num(e.target.value))}};
 $('q').oninput=e=>{S.q=e.target.value;recherche()};
 $('add').onclick=()=>{let d=S.day;if(S.view!=='jour')while(we(d))d++;open(fresh(null,d))};
-const show=id=>{const b=all().find(x=>x.id===id);if(b)open(b,!canW||b.arch)};
+const show=(id,d)=>{S.at=d;const b=all().find(x=>x.id===id);if(b)open(b,!canW||b.arch)};
 $('view').onclick=e=>{if(noclick){noclick=false;return}const t=e.target.closest('[data-b],[data-d],[data-new],[data-film],.gc');if(!t)return;
   if(t.dataset.film!==undefined){S.film=t.dataset.film||null;lastPlan='';render();$('view').scrollTop=0;return}
   if(t.classList.contains('gc')){
@@ -282,7 +354,7 @@ $('view').onclick=e=>{if(noclick){noclick=false;return}const t=e.target.closest(
     return open({...fresh(l?.room,d),...(l?{film:l.film,montage:l.montage,prod:l.prod,color:l.color,picked:true}:{})});
   }
  
-  if(t.dataset.b)show(t.dataset.b);else if(t.dataset.d)go(+t.dataset.d);else neuf(t.dataset.new,S.day)};
+  if(t.dataset.b){const q=t.closest('.gc')?.getBoundingClientRect();show(t.dataset.b,S.view==='planning'?dayAt(e.clientY):S.view==='jour'?S.day:q?G3.a+Math.floor((e.clientX-q.left)/q.width*G3.n):undefined)}else if(t.dataset.d)go(+t.dataset.d);else neuf(t.dataset.new,S.day)};
 /* Souris : glisser sur plusieurs jours. Tactile : toucher une case. */
 let drag=null;const at=(c,y)=>Math.max(0,Math.min(WEEKS*7-1,Math.floor((y-c.getBoundingClientRect().top)/34)));
 $('view').addEventListener('pointerdown',e=>{const c=e.target.closest('.c');if(!c||!canW||e.button||e.pointerType!=='mouse')return;
@@ -355,6 +427,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&mv?.on)mvEnd(false)});
 let day0=today();setInterval(()=>{const t=today();if(t!==day0){if(S.day===day0)S.day=t;day0=t;draw()}},60000);
 
 /* État de la liaison avec la feuille */
+const brut=(m,a,f)=>Z.raw(m,a,f);
 const hm=()=>new Date(seenAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 let gerr='',mail='';
 function gdraw(){
@@ -388,7 +461,7 @@ $('gs').onclick=()=>{gdraw();$('gdlg').showModal()};$('ggo').onclick=()=>refresh
 $('gout').onclick=()=>{Z.out();location.reload()};$('lgo').onclick=()=>{keep();Z.signIn()};
 let idle=Date.now();for(const e of['pointerdown','keydown','wheel','touchstart'])addEventListener(e,()=>idle=Date.now(),{passive:true,capture:true});
 const quiet=()=>!document.querySelector('dialog[open]')&&!drag&&!mv&&Date.now()-idle>15000;
-setInterval(()=>{if(!seenAt||document.hidden||mv?.on||busy)return;if(Z.left()<300000&&quiet())return renew();if(Date.now()-seenAt>40000)refresh()},10000);
+setInterval(()=>{if(!seenAt||document.hidden||mv?.on||busy)return;if(Z.left()<300000&&quiet())return renew();if(Date.now()-seenAt>40000){refresh();chargeT()}},10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&seenAt&&Date.now()-seenAt>10000)refresh()});
 addEventListener('online',()=>refresh(!seenAt));
 
@@ -408,7 +481,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 /* Démarrage */
 const draw=()=>{if(!drag&&!mv?.on)render()};
 (async()=>{
-  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';S.film=s.film||null;$('q').value=S.q;form=s.form;if(s.clip)clip({...s.clip,end:iso(num(s.clip.start)+s.clip.n-1)})}}catch{}
+  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';S.film=s.film||null;S.td=s.td||{};$('q').value=S.q;form=s.form;if(s.clip)clip({...s.clip,end:iso(num(s.clip.start)+s.clip.n-1)})}}catch{}
   render();
   if(!Z.ready){$('lgo').hidden=true;return login('L’application n’est pas encore reliée à Google : complétez le fichier config.js.')}
   const r=Z.back(),c=Z.ls.get('copie');if(c)use(c);
@@ -417,6 +490,6 @@ const draw=()=>{if(!drag&&!mv?.on)render()};
   if(Z.left()<5000)return Z.ls.get('email')?renew():login();
   await refresh(true);if(!seenAt)return;
   Z.who().then(m=>{mail=m;gdraw()}).catch(()=>{});
-  if(form&&!form.ro)open(form);
+  chargeT();if(form&&!form.ro)open(form);
 })();
 }

@@ -34,6 +34,7 @@ h1{font-size:22px;font-weight:800;line-height:1.05;margin:0}
 .tabs button{border:0;background:none;min-height:38px}
 .tabs [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
 .grow{flex:1}
+#todo{background:#ffe14d;color:#111418;border-color:#e0bf00;font-weight:800}#todo[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px}
 .nav b{font-size:18px;font-weight:800}
 .nav input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
@@ -48,6 +49,8 @@ a{color:inherit}
   <div class="tabs" role="group" aria-label="Vue">
     <button data-v="planning">Planning</button><button data-v="mois">3 mois</button><button data-v="films">Films</button><button data-v="jour">Jour</button><button data-v="recherche">Recherche</button>
   </div>
+  <span class="grow"></span>
+  <button id="todo" data-v="todo">TODO</button>
   <span class="grow"></span>
   <button id="inst" hidden>Installer</button>
   <button id="gs" hidden>À jour</button>
@@ -78,8 +81,8 @@ a{color:inherit}
 .c{border-left:1px solid var(--line);z-index:1;cursor:cell}
 .sel{z-index:2;margin:1px 3px;border-radius:8px;background:#0a5cff55;pointer-events:none}
 .b{z-index:3;margin:1px 3px;border:0;border-radius:8px;padding:5px 8px;min-height:0;font-size:14px;font-weight:600;line-height:1.2;text-align:left;overflow:clip;display:flex;align-items:flex-start;overflow-wrap:break-word}
-.b span{position:sticky;top:50px;display:block}.b span{width:100%}.b u,.gb u{text-decoration:none;font-weight:800}.b u{float:right;min-width:22px;margin:-1px -3px 0 5px;padding:1px 5px;border-radius:6px;background:#fff;color:#111418;text-align:center}.gb u{margin-right:5px;padding:1px 5px;border-radius:5px;background:#fff;color:#111418}
-.b.one span{white-space:nowrap}
+.b span{position:sticky;top:50px;display:block}.b span{width:100%}.b u,.gb u{text-decoration:none;font-weight:800}.b u{position:absolute;right:4px;bottom:4px;min-width:22px;padding:1px 5px;border-radius:6px;background:#fff;color:#111418;text-align:center}.gb u{margin-right:5px;padding:1px 5px;border-radius:5px;background:#fff;color:#111418}
+.b{position:relative}.b.nw{padding-right:30px}.b.one span{white-space:nowrap}
 .mvb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;position:relative}
 .mvb::after{content:'';position:absolute;left:50%;bottom:3px;width:26px;height:3px;margin-left:-13px;border-radius:2px;background:currentColor;opacity:.4}
 @media(hover:hover){.mvb{cursor:grab}}
@@ -156,15 +159,30 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
     <label class="ck w"><input type="checkbox" id="f-weekend">Inclure le samedi et le dimanche</label>
     <p class="w" id="f-wi" style="margin:0;font-size:14px;color:var(--soft)">Sans cette case, une période de plusieurs semaines est découpée du lundi au vendredi.</p>
     <label class="ck"><input type="checkbox" id="f-option">Option, à confirmer</label>
-    <label class="ck"><input type="checkbox" id="f-annexe">Simple note, ne bloque pas la salle</label>
+    <label class="ck"><input type="checkbox" id="f-annexe">À côté, ne bloque pas la salle</label>
     <label class="w" id="rep">Répéter chaque semaine<select id="f-rep"></select></label>
     <div class="w"><span style="font-size:14px;font-weight:600">Couleur</span><div class="sw" id="sw"></div></div>
     <label class="w">Note<textarea id="f-note" rows="2" maxlength="600"></textarea></label>
   </div>
+  <button type="button" id="plus" style="width:100%;margin-top:14px" hidden></button>
   <div id="err" role="alert" hidden></div>
   <div class="act"><button type="button" id="del" class="warn">Supprimer</button><button type="button" id="copy">Copier</button><span class="grow"></span><button type="button" id="cancel">Fermer</button><button class="main" id="ok">Enregistrer</button></div>
 </form></dialog>
 <datalist id="k-film"></datalist><datalist id="k-montage"></datalist><datalist id="k-prod"></datalist>
+<style>
+.td{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:24px 28px;padding:16px;align-items:start}
+.td h2{font-size:22px;font-weight:800;margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}.td h2 small{font-size:14px;font-weight:500;color:var(--soft)}
+.ta{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line)}
+.ta label{display:grid;place-items:center;height:44px}.ta button{border:0;background:none;text-align:left;font-weight:500;padding:8px 0;border-radius:4px;line-height:1.25;overflow-wrap:anywhere}
+.ta small{display:block;font-size:13px;color:var(--soft)}.ta .late{color:var(--red);font-weight:600}.ta.ok button{text-decoration:line-through;color:var(--soft)}
+.td form{display:flex;gap:6px;margin:8px 0}.td form input{flex:1;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
+.td summary{cursor:pointer;padding:10px 0;color:var(--soft);font-weight:600}
+</style>
+<dialog id="tdlg" aria-labelledby="tt"><form id="tform" novalidate><h2 id="tt">Modifier la tâche</h2><div class="f">
+  <label class="w">Tâche<textarea id="t-texte" rows="3" maxlength="500"></textarea></label>
+  <label>Pour<select id="t-qui"></select></label><label>Échéance<input type="date" id="t-date"></label></div>
+  <div class="act"><button type="button" id="t-del" class="warn">Supprimer</button><span class="grow"></span><button type="button" id="t-close">Fermer</button><button class="main">Enregistrer</button></div>
+</form></dialog>
 <dialog id="cdlg" aria-labelledby="ct"><h2 id="ct">Réglages</h2>
   <p>Salles affichées sur cet appareil. Pour renommer ou ajouter une salle, modifiez la première ligne de la feuille Google.</p>
   <div id="rooms"></div>
@@ -183,8 +201,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
 <div id="login" hidden><img src="icons/192.png" alt=""><h2>Planning LFB</h2><p id="lmsg">Connectez-vous avec le compte Google de votre société.</p><button id="lgo" class="main">Continuer avec Google</button><button id="linst">Installer l’application</button></div>
 <div id="toast" role="status" hidden><span></span><button>Annuler</button></div>
 <script src="config.js"></script>
-<script src="sync.js?v=6"></script>
-<script src="google.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="sync.js?v=9"></script>
+<script src="google.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
