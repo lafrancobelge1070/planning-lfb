@@ -37,6 +37,7 @@ h1{font-size:22px;font-weight:800;line-height:1.05;margin:0}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px}
 .nav b{font-size:18px;font-weight:800}
 .nav input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
+#clip{display:flex;align-items:center;gap:12px;margin:0 16px 10px;padding:6px 6px 6px 14px;border-radius:10px;background:#0a5cff;color:#fff;font-size:15px}#clip span{flex:1}#clip button{flex:none;background:#fff;color:#111418;border:0}
 #msg{margin:0 16px 10px;padding:10px 14px;border-radius:10px;background:var(--we);font-size:15px}
 main{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 a{color:inherit}
@@ -62,6 +63,7 @@ a{color:inherit}
   <input type="date" id="goto" aria-label="Aller à une date">
 </div>
 <div class="nav" id="snav" hidden><input type="search" id="q" placeholder="Film, monteuse, production…" aria-label="Rechercher" style="flex:1"></div>
+<div id="clip" role="status" hidden><span></span><button>Terminer</button></div>
 <p id="msg" role="status">Chargement du planning…</p>
 <style>
 .g{display:grid;position:relative;grid-auto-rows:34px}
@@ -132,6 +134,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
     <label class="w">Salle<select id="f-room"></select></label>
     <label>Du<input type="date" id="f-start"></label>
     <label>Au (inclus)<input type="date" id="f-end"></label>
+    <p class="w" id="f-we" style="margin:0;font-size:14px;color:var(--soft)">Les week-ends restent libres : une période de plusieurs semaines est découpée du lundi au vendredi.</p>
     <label class="ck"><input type="checkbox" id="f-option">Option, à confirmer</label>
     <label class="ck"><input type="checkbox" id="f-annexe">Simple note, ne bloque pas la salle</label>
     <label class="w" id="rep">Répéter chaque semaine<select id="f-rep"></select></label>
@@ -139,7 +142,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
     <label class="w">Note<textarea id="f-note" rows="2" maxlength="600"></textarea></label>
   </div>
   <div id="err" role="alert" hidden></div>
-  <div class="act"><button type="button" id="del" class="warn">Supprimer</button><span class="grow"></span><button type="button" id="cancel">Fermer</button><button class="main" id="ok">Enregistrer</button></div>
+  <div class="act"><button type="button" id="del" class="warn">Supprimer</button><button type="button" id="copy">Copier</button><span class="grow"></span><button type="button" id="cancel">Fermer</button><button class="main" id="ok">Enregistrer</button></div>
 </form></dialog>
 <datalist id="k-film"></datalist><datalist id="k-montage"></datalist><datalist id="k-prod"></datalist>
 <dialog id="cdlg" aria-labelledby="ct"><h2 id="ct">Réglages</h2>
@@ -162,6 +165,6 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
 <script src="config.js"></script>
 <script src="sync.js"></script>
 <script src="google.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

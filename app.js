@@ -63,7 +63,7 @@ function jour(){
     h+=`<h2>${s?'Présences, prêts et travaux':lib+(lib>1?' salles libres sur ':' salle libre sur ')+R.length}</h2>`;
     for(const r of R){const L=on(r),f=!L.some(blocks);
       if(s&&!L.length&&!canW)continue;
-      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||!L.length)?(canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
+      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||!L.length)?(!s&&wd(S.day)>4?'<span style="color:var(--soft)">Libre, week-end</span>':canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':S.clip?'Libre, coller':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
   }
   $('view').innerHTML=h+'</div>';
 }
@@ -86,10 +86,10 @@ function open(b,ro){
   for(const k of ['film','montage','prod'])$('k-'+k).innerHTML=[...new Set(live.filter(x=>blocks(x)).map(x=>x[k]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'fr')).map(x=>`<option value="${esc(x)}">`).join('');
   if(ro&&b.title&&!b.film&&!b.montage)b={...b,film:b.title};
   FI.forEach(k=>{const e=$('f-'+k);if(e.type==='checkbox')e.checked=!!b[k];else e.value=b[k]??(k==='rep'?'1':'');e.disabled=!!ro});
-  $('rep').hidden=!n;$('del').hidden=n||ro;$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
+  $('rep').hidden=!n;$('del').hidden=n||ro;$('copy').hidden=n||!canW;$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
   if(!$('dlg').open)$('dlg').showModal();
 }
-function kind(){const s=!blocks(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s)}
+function kind(){const s=!blocks(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s);$('f-we').hidden=s||S.form.ro}
 function sw(){const c=hex(S.form.color);$('sw').innerHTML=[...new Set([c,...PAL])].map(x=>`<button type="button" data-c="${x}" aria-label="Couleur ${x}" aria-pressed="${x===c}" style="background:${x}"></button>`).join('')}
 const fresh=(r,s,e)=>({film:'',montage:'',prod:'',room:r||rooms.find(x=>!x.cache)?.id,start:iso(s),end:iso(e??s),color:'#d5d8dd',option:false,annexe:false,note:'',rep:'1'});
 $('fm').addEventListener('input',e=>{
@@ -104,6 +104,7 @@ const body=f=>{const c=k=>(f[k]||'').trim(),s=!blocks(f),d={film:c('film'),monta
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function store(items){await Z.store(items);await refresh()}
 async function wipe(ids){await Z.remove(ids);await refresh()}
+let nn=0;const nid=()=>'neuf'+nn++;
 const why=e=>e?.auth?'Votre connexion Google a expiré. Reconnectez-vous pour enregistrer.':e?.net?'Pas de connexion internet. Réessayez dès qu’elle revient.':e?.changed?'Un collègue vient de modifier cette réservation. Le planning a été actualisé, recommencez.':e?.pb?e.pb.replace('La feuille Google s’arrête avant cette date.','La feuille Google s’arrête au '+fl(num(until))+'.'):e?.http===403?'Votre compte Google ne peut pas modifier la feuille. Demandez un accès en modification.':e?.sync==='dates'?'La colonne des dates de la feuille n’est plus continue.':'Google n’a pas répondu. Réessayez.';
 const oops=x=>{if(x?.changed)refresh();if(x?.auth)renew()};
 $('fm').onsubmit=async e=>{
@@ -113,11 +114,13 @@ $('fm').onsubmit=async e=>{
   if(d.end<d.start)return fail('La date de fin précède la date de début.');
   const N=f.id?1:+f.rep||1;
   if(N>1&&num(d.end)-num(d.start)>6)return fail('Pour répéter chaque semaine, la réservation doit durer 7 jours au plus.');
-  const items=Array.from({length:N},(_,i)=>({id:i||!f.id?'neuf'+i:f.id,data:{...d,start:iso(num(d.start)+7*i),end:iso(num(d.end)+7*i)}}));
+  const o=f.id&&live.find(b=>b.id===f.id),same=o&&o.start===d.start&&o.end===d.end&&o.room===d.room&&blocks(o)===blocks(d);
+  const items=(same?[d]:Array.from({length:N},(_,i)=>parts({...d,start:iso(num(d.start)+7*i),end:iso(num(d.end)+7*i)})).flat()).map((x,i)=>({id:i||!f.id?nid():f.id,data:x}));
+  if(!items.length)return fail('Les week-ends restent libres. Choisissez un jour du lundi au vendredi.');
   const was=f.id&&live.find(b=>b.id===f.id);$('ok').disabled=true;
   try{
     await store(items);$('dlg').close();
-    toast(f.id?'Réservation modifiée':N>1?N+' réservations ajoutées':'Réservation ajoutée',()=>was?store([{id:items[0].id,data:body(was)}]):wipe(items.map(i=>i.id)));
+    toast(f.id?'Réservation modifiée':items.length>1?items.length+' réservations ajoutées, hors week-end':'Réservation ajoutée',back(items,was));
   }catch(x){
     if(x.conflict){
       const lib=rooms.filter(r=>!r.cache&&!r.suivi&&r.id!==d.room&&!all().some(b=>b.id!==f.id&&b.room===r.id&&blocks(b)&&items.some(i=>hit(i.data,b))));
@@ -133,6 +136,46 @@ $('cancel').onclick=()=>$('dlg').close();$('dlg').addEventListener('close',()=>S
 let tt;function toast(t,undo){const T=$('toast'),b=T.lastElementChild;T.firstElementChild.textContent=t;T.hidden=false;b.hidden=!undo;clearTimeout(tt);tt=setTimeout(()=>T.hidden=true,8000);
   b.onclick=async()=>{T.hidden=true;try{await undo();toast('Annulé')}catch(x){toast(x.conflict?'Impossible d’annuler : le créneau a été repris.':why(x))}}}
 
+/* Les week-ends restent libres : une réservation de salle est découpée en semaines de travail */
+const we=d=>wd(d)>4;
+function parts(b){
+  if(!blocks(b))return[b];const o=[];
+  for(let d=num(b.start);d<=num(b.end);d++){if(we(d))continue;const l=o[o.length-1];if(l&&num(l.end)===d-1)l.end=iso(d);else o.push({...b,start:iso(d),end:iso(d)})}
+  return o;
+}
+const len=b=>{const n=num(b.end)-num(b.start)+1;return blocks(b)?parts(b).reduce((s,p)=>s+num(p.end)-num(p.start)+1,0)||n:n};
+function shift(b,s,n){
+  if(!blocks(b))return{...b,start:iso(s),end:iso(s+n-1)};while(we(s))s++;
+  let e=s;for(let k=1;k<n;){e++;if(!we(e))k++}return{...b,start:iso(s),end:iso(e)};
+}
+const back=(it,was)=>was?async()=>{if(it.length>1)await wipe(it.slice(1).map(i=>i.id));await store([{id:it[0].id,data:body(was)}])}:()=>wipe(it.map(i=>i.id));
+
+/* Copier et coller : la copie garde le film, le montage, la production, la couleur, la note et la durée */
+function clip(b){
+  S.clip=b?{...body(b),n:b.n||len(b)}:null;$('clip').hidden=!b;if(S.view==='jour')render();
+  if(b)$('clip').firstElementChild.textContent=`Copié : ${b.title} (${S.clip.n>1?S.clip.n+' jours':'1 jour'}). ${matchMedia('(hover:hover)').matches?'Cliquez sur':'Touchez'} une case libre pour coller.`;
+}
+$('clip').lastElementChild.onclick=()=>clip(null);
+$('copy').onclick=()=>{const b=all().find(x=>x.id===S.form?.id);$('dlg').close();if(!b)return;clip(b);if(S.view==='recherche'){S.view=innerWidth<700?'jour':'planning';render()}};
+function paste(r,d){
+  const {n,...c}=S.clip,to=shift({...c,room:r},d,n),P=parts(to);
+  if(!!room(r)?.suivi!==!!room(c.room)?.suivi)return toast('Cette copie ne peut pas être collée dans cette colonne.');
+  const o=blocks(to)&&all().find(b=>b.room===r&&blocks(b)&&P.some(p=>hit(b,p)));
+  if(o)return toast(`${rname(r)} est déjà prise : ${o.title}, ${span(o)}`);
+  const it=P.map(p=>({id:nid(),data:body(p)}));toast('Collage…');
+  queue=queue.then(()=>store(it)).then(()=>toast(`Collé : ${rname(r)}, ${span(to)}${P.length>1?', hors week-end':''}`,back(it)),x=>{toast(x.conflict?`${rname(r)} vient d’être prise : ${x.conflict[0].title}`:why(x));oops(x)});
+}
+const neuf=(r,s,e=s)=>S.clip?paste(r,s):!room(r)?.suivi&&we(s)&&we(e)&&e-s<2?toast('Les week-ends restent libres.'):open(fresh(r,s,e));
+let over=null;
+addEventListener('pointermove',e=>{over=e.target.closest?.('.c')?{c:e.target.closest('.c'),y:e.clientY}:null},{passive:true});
+addEventListener('keydown',e=>{
+  if(!canW||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;
+  if(e.key==='Escape'&&S.clip&&!mv?.on)return clip(null);
+  if(!(e.metaKey||e.ctrlKey)||e.shiftKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==='c'&&!String(getSelection())){const el=document.querySelector('[data-b]:hover')||document.activeElement?.closest('[data-b]'),b=el&&all().find(x=>x.id===el.dataset.b);if(b){e.preventDefault();clip(b)}}
+  if(k==='v'&&S.clip&&over?.c.isConnected){e.preventDefault();paste(over.c.dataset.r,mon(S.day)+at(over.c,over.y))}
+});
+
 /* Réglages */
 $('cfg').onclick=()=>{$('rooms').innerHTML=rooms.map((r,i)=>`<div class="rm"><label><input type="checkbox" id="rv-${i}" data-i="${i}" ${r.cache?'':'checked'}>${esc(r.name)}</label></div>`).join('');$('cdlg').showModal()};
 $('rooms').oninput=e=>{const r=rooms[e.target.dataset.i];r.cache=!e.target.checked;hidden[r.cache?'add':'delete'](r.id);Z.ls.set('masquees',[...hidden]);render()};
@@ -147,10 +190,10 @@ const go=n=>{if(Number.isFinite(n)){S.day=n;render()}};
 $('prev').onclick=()=>go(S.day-(S.view==='jour'?7:28));$('next').onclick=()=>go(S.day+(S.view==='jour'?7:28));$('now').onclick=()=>{lastPlan='';go(today())};
 $('goto').onchange=e=>{if(e.target.value){lastPlan='';go(num(e.target.value))}};
 $('q').oninput=e=>{S.q=e.target.value;recherche()};
-$('add').onclick=()=>open(fresh(null,S.day));
+$('add').onclick=()=>{let d=S.day;while(we(d))d++;open(fresh(null,d))};
 const show=id=>{const b=all().find(x=>x.id===id);if(b)open(b,!canW||b.arch)};
 $('view').onclick=e=>{if(noclick){noclick=false;return}const t=e.target.closest('[data-b],[data-d],[data-new]');if(!t)return;
-  if(t.dataset.b)show(t.dataset.b);else if(t.dataset.d)go(+t.dataset.d);else open(fresh(t.dataset.new,S.day))};
+  if(t.dataset.b)show(t.dataset.b);else if(t.dataset.d)go(+t.dataset.d);else neuf(t.dataset.new,S.day)};
 /* Souris : glisser sur plusieurs jours. Tactile : toucher une case. */
 let drag=null;const at=(c,y)=>Math.max(0,Math.min(WEEKS*7-1,Math.floor((y-c.getBoundingClientRect().top)/34)));
 $('view').addEventListener('pointerdown',e=>{const c=e.target.closest('.c');if(!c||!canW||e.button||e.pointerType!=='mouse')return;
@@ -158,8 +201,8 @@ $('view').addEventListener('pointerdown',e=>{const c=e.target.closest('.c');if(!
 const dr=()=>{const g=drag.c.style.gridColumnStart;drag.s.style.gridArea=`${Math.min(drag.i,drag.j)+2}/${g}/${Math.max(drag.i,drag.j)+3}/${+g+1}`};
 $('view').addEventListener('pointermove',e=>{if(drag){drag.j=at(drag.c,e.clientY);dr()}});
 $('view').addEventListener('pointercancel',()=>{drag?.s.remove();drag=null});
-$('view').addEventListener('pointerup',()=>{if(!drag)return;const{c,i,j,s}=drag,a=mon(S.day);drag=null;s.remove();open(fresh(c.dataset.r,a+Math.min(i,j),a+Math.max(i,j)))});
-$('view').addEventListener('click',e=>{const c=e.target.closest('.c');if(c&&canW&&e.pointerType&&e.pointerType!=='mouse'){const d=mon(S.day)+at(c,e.clientY);open(fresh(c.dataset.r,d))}});
+$('view').addEventListener('pointerup',()=>{if(!drag)return;const{c,i,j,s}=drag,a=mon(S.day);drag=null;s.remove();neuf(c.dataset.r,a+Math.min(i,j),a+Math.max(i,j))});
+$('view').addEventListener('click',e=>{const c=e.target.closest('.c');if(c&&canW&&e.pointerType&&e.pointerType!=='mouse'){const d=mon(S.day)+at(c,e.clientY);neuf(c.dataset.r,d)}});
 /* Décaler : glisser le bloc (souris) ou appui long puis glisser (doigt). Bord bas ou haut : changer la durée. */
 let mv=null,noclick=false,queue=Promise.resolve();
 const V=$('view');
@@ -168,19 +211,21 @@ const dayAt=y=>mon(S.day)+at(V.querySelector('.c'),y);
 function mvStart(){
   if(!mv||mv.on)return;if(!mv.el.isConnected||!V.querySelector('.c')){mv=null;return}
   mv.on=true;mv.off=dayAt(mv.y0)-num(mv.b.start);mv.el.classList.add('gone');document.body.classList.add('moving');
-  const g=mv.g=document.createElement('div');g.className='ghost';g.style.cssText=paint(mv.b);V.querySelector('.g').append(g);
+  const g=mv.g=document.createElement('div');g.style.display='contents';V.querySelector('.g').append(g);
   try{mv.el.setPointerCapture(mv.id)}catch{}
   if(mv.touch)navigator.vibrate?.(15);
   mvDraw();mv.raf=requestAnimationFrame(mvScroll);
 }
 function mvDraw(){
-  const {b,x,y,mode}=mv,d=dayAt(y);let s=num(b.start),e=num(b.end),r=b.room;
+  const {b,x,y,mode}=mv,d=dayAt(y),s0=num(b.start),e0=num(b.end);let s=s0,e=e0,r=b.room;
   if(mode==='bas')e=Math.max(s,d);else if(mode==='haut')s=Math.min(e,d);
-  else{const L=e-s;s=d-mv.off;e=s+L;const c=colAt(x)?.dataset.r;if(c&&!!room(c)?.suivi===!!room(b.room)?.suivi)r=c}
-  const t=mv.to={...b,room:r,start:iso(s),end:iso(e)};
-  mv.bad=blocks(t)?all().find(o=>o.id!==b.id&&o.room===r&&blocks(o)&&hit(o,t)):null;
-  const a=mon(S.day),i=rooms.filter(q=>!q.cache).findIndex(q=>q.id===r)+2,p=Math.max(s,a)-a+2,q=Math.min(e,a+WEEKS*7-1)-a+3;
-  mv.g.style.gridArea=`${p}/${i}/${Math.max(q,p+1)}/${i+1}`;mv.g.classList.toggle('no',!!mv.bad);mv.g.textContent=span(t);
+  else{s=d-mv.off;const c=colAt(x)?.dataset.r;if(c&&!!room(c)?.suivi===!!room(b.room)?.suivi)r=c}
+  const same=r===b.room&&s===s0&&e===e0||(mode==='tout'&&r===b.room&&s===s0);
+  let P=same?[b]:mode==='tout'?parts(shift({...b,room:r},s,len(b))):parts({...b,start:iso(s),end:iso(e)});if(!P.length)P=[b];
+  mv.parts=P;const t=mv.to={...b,room:r,start:P[0].start,end:P[P.length-1].end};
+  mv.bad=blocks(t)?all().find(o=>o.id!==b.id&&o.room===r&&blocks(o)&&P.some(p=>hit(o,p))):null;
+  const a=mon(S.day),i=rooms.filter(q=>!q.cache).findIndex(q=>q.id===r)+2,z=a+WEEKS*7-1;
+  mv.g.innerHTML=P.filter(p=>num(p.end)>=a&&num(p.start)<=z).map(p=>`<div class="ghost ${mv.bad?'no':''}" style="${paint(b)};grid-area:${Math.max(num(p.start),a)-a+2}/${i}/${Math.min(num(p.end),z)-a+3}/${i+1}">${span(p)}</div>`).join('');
 }
 function mvScroll(){
   if(!mv?.on)return;const r=V.getBoundingClientRect(),z=44,f=(v,a,b)=>v<a+z?-Math.min(14,(a+z-v)/3):v>b-z?Math.min(14,(v-b+z)/3):0;
@@ -192,12 +237,12 @@ function mvEnd(ok){
   if(!mv)return;const m=mv;mv=null;clearTimeout(m.t);if(!m.on)return;
   cancelAnimationFrame(m.raf);document.body.classList.remove('moving');m.g.remove();m.el.classList.remove('gone');
   noclick=true;setTimeout(()=>noclick=false,350);
-  const {b,to}=m;
-  if(!ok||(to.room===b.room&&to.start===b.start&&to.end===b.end))return render();
+  const {b,to,parts:P}=m;
+  if(!ok||(to.room===b.room&&to.start===b.start&&to.end===b.end&&P.length===1))return render();
   if(m.bad){render();return toast(`${rname(to.room)} est déjà prise : ${m.bad.title}, ${span(m.bad)}`)}
-  const put=x=>{live=live.map(o=>o.id===x.id?x:o);draw()};put(to);
-  const it=[{id:b.id,data:body(to)}];
-  queue=queue.then(()=>store(it)).then(()=>toast(`${b.title} : ${rname(to.room)}, ${span(to)}`,()=>store([{id:it[0].id,data:body(b)}])),
+  const put=x=>{live=live.map(o=>o.id===x.id?x:o);draw()};put(P[0]);
+  const it=P.map((p,i)=>({id:i?nid():b.id,data:body(p)}));
+  queue=queue.then(()=>store(it)).then(()=>toast(`${b.title} : ${rname(to.room)}, ${span(to)}${P.length>1?', hors week-end':''}`,back(it,b)),
     x=>{put(b);oops(x);toast(x.conflict?`${rname(to.room)} vient d’être prise : ${x.conflict[0].title}`:why(x))});
 }
 V.addEventListener('pointerdown',e=>{
@@ -274,7 +319,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 /* Démarrage */
 const draw=()=>{if(!drag&&!mv?.on)render()};
 (async()=>{
-  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';$('q').value=S.q;form=s.form}}catch{}
+  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';$('q').value=S.q;form=s.form;if(s.clip)clip({...s.clip,end:iso(num(s.clip.start)+s.clip.n-1)})}}catch{}
   render();
   if(!Z.ready){$('lgo').hidden=true;return login('L’application n’est pas encore reliée à Google : complétez le fichier config.js.')}
   const r=Z.back(),c=Z.ls.get('copie');if(c)use(c);
