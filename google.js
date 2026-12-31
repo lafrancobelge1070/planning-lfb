@@ -46,7 +46,7 @@
       const m = (await call(API + '?fields=' + 'sheets.properties.sheetId,sheets.properties.title')).sheets.map(s => s.properties);
       if (!m.some(s => s.title === C.TAB)) throw { sync: 'onglet' }; meta = m;
     }
-    const has = meta.some(s => s.title === NAMES), u = new URLSearchParams({ fields: ['properties.sheetId', 'properties.title', 'merges', 'data.startRow', 'data.rowData.values.formattedValue', 'data.rowData.values.note', 'data.rowData.values.userEnteredFormat.backgroundColor'].map(f => 'sheets.' + f).join() });
+    const has = meta.some(s => s.title === NAMES), u = new URLSearchParams({ fields: ['properties.sheetId', 'properties.title', 'properties.gridProperties.rowCount', 'merges', 'data.startRow', 'data.rowData.values.formattedValue', 'data.rowData.values.note', 'data.rowData.values.userEnteredFormat.backgroundColor'].map(f => 'sheets.' + f).join() });
     u.append('ranges', q(C.TAB) + '!A1:Z1'); u.append('ranges', q(C.TAB) + `!A${from}:Z`); if (has) u.append('ranges', q(NAMES) + '!A2:E');
     const R = await call(API + '?' + u), sh = R.sheets.find(s => s.properties.title === C.TAB), nm = R.sheets.find(s => s.properties.title === NAMES);
     if (sh.data[1].startRow === undefined) sh.data[1].startRow = 0;
@@ -78,10 +78,11 @@
     const mine = new Set(Object.values(L).map(Y.sig));
     const c = P.cells.filter(x => !mine.has(Y.sig(x)) && blocks(x.data) && items.some(i => blocks(i.data) && i.data.room === x.room && hit(i.data, x))).map(x => x.data);
     if (c.length) throw { conflict: c };
+    const ext = Y.extend(P, items.reduce((m, i) => i.data.end > m ? i.data.end : m, ''));
     const go = () => Y.plan(P, items.map(i => ({ ...i.data, id: i.id })), L, rooms, '0000', true); let z = go();
     if (z.pb.length) { for (const i of items) if (z.pb.some(p => p.id === i.id) && P.byRoom[i.data.room]?.length > 1 && !blocks(i.data) && !i.data.annexe) i.data.off = 1; z = go(); }
     if (z.pb.length) { const w = z.pb[0].w; throw { pb: w[0].toUpperCase() + w.slice(1) + '.' }; }
-    const req = z.req;
+    const req = [...ext, ...z.req];
     for (const i of items) if (L[i.id] && Y.sig(L[i.id]) === Y.sig(z.liens[i.id]) && (was.get(i.id).note || '') !== (i.data.note || '')) { const x = P.cells.find(c => Y.sig(c) === Y.sig(L[i.id])); req.push({ updateCells: { start: { sheetId: P.sheetId, rowIndex: x.y, columnIndex: x.x }, rows: [{ values: [{ note: i.data.note || '' }] }], fields: 'note' } }); }
     /* Libellé que la relecture ne saurait pas redécouper : on le note dans l'onglet technique */
     const add = new Map();

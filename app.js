@@ -22,35 +22,103 @@ const txt=b=>TX(b).replace(/-(?=\d)/g,'\u2011');
 const TX=b=>b.film||b.montage||b.prod?`<b>${esc(b.film||b.montage)}</b>${[b.film&&b.montage,b.prod].filter(Boolean).map(x=>`<em>${esc(x)}</em>`).join('')}`:`<b>${esc(b.title)}</b>`;
 const valid=(d,id)=>d&&/^\d{4}-\d\d-\d\d$/.test(d.start)&&/^\d{4}-\d\d-\d\d$/.test(d.end)?{...d,title:tit(d),id}:null;
 const msg=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
-const WEEKS=10;
+let WEEKS=10;
 
 function render(){
   document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
-  $('nav').hidden=S.view==='recherche';$('snav').hidden=S.view!=='recherche';
+  $('nav').hidden=S.view==='recherche'||(S.view==='films'&&!!S.film);$('snav').hidden=S.view!=='recherche';
   $('add').hidden=!canW||!rooms.length;$('cfg').hidden=!rooms.length;
   if(document.activeElement!==$('goto'))$('goto').value=iso(S.day);
-  ({planning,jour,recherche})[S.view]();
+  ({planning,mois,films,jour,recherche})[S.view]();
 }
 function planning(){
-  const a=mon(S.day),n=WEEKS*7,z=a+n-1,t=today(),V=$('view');
+  /* Défile jusqu'à 6 mois après la dernière réservation */
+  const a=mon(S.day),fin=live.reduce((q,b)=>blocks(b)?Math.max(q,num(b.end)):q,today());WEEKS=Math.min(130,Math.max(10,Math.ceil((fin+184-a)/7)));
+  const n=WEEKS*7,z=a+n-1,t=today(),V=$('view');let dc='';
   $('per').textContent=fy(a)+' au '+fy(z);
   const vis=rooms.filter(r=>!r.cache),A=iso(a),Z=iso(z);
   let h=`<div class="g" style="min-width:${104+vis.reduce((s,r)=>s+(r.suivi?160:118),0)}px;grid-template-columns:104px ${vis.map(r=>`minmax(${r.suivi?160:118}px,1fr)`).join(' ')};grid-template-rows:44px"><div class="h corner" style="grid-area:1/1"></div>`;
   vis.forEach((r,i)=>h+=`<div class="h ${r.suivi?'s':''}" style="grid-area:1/${i+2}">${esc(r.name)}</div>`);
   for(let i=0;i<n;i++){const d=a+i,w=wd(d),k=(w>4?' we':'')+(w?'':' mo')+(d===t?' now':'');
-    h+=`<div class="r${k}" style="grid-row:${i+2}"></div><div class="d${k}" style="grid-area:${i+2}/1">${fd(d)}</div>`}
+    h+=`<div class="r${k}" style="grid-row:${i+2}"></div>`;dc+=`<div class="d${k}">${fd(d)}</div>`}
+  h+=`<div class="dc" style="grid-area:2/1/${n+2}/2">${dc}</div>`;
   vis.forEach((r,i)=>{
     h+=`<div class="c" data-r="${esc(r.id)}" style="grid-area:2/${i+2}/${n+2}/${i+3}"></div>`;
     const L=all().filter(b=>b.room===r.id&&b.start<=Z&&b.end>=A).sort((x,y)=>x.start<y.start?-1:1);
     const ends=[];L.forEach(b=>{let l=ends.findIndex(e=>e<b.start);if(l<0)l=ends.length;ends[l]=b.end;b._l=l});
     L.forEach(b=>{const m=L.filter(o=>hit(o,b)).reduce((x,o)=>Math.max(x,o._l+1),1),s=Math.max(num(b.start),a)-a,e=Math.min(num(b.end),z)-a;
-      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''}" data-b="${esc(b.id)}" title="${esc(b.title+' · '+span(b))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}"><span>${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
+      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''}" data-b="${esc(b.id)}" title="${esc([b.title,span(b),wt(b)].filter(Boolean).join(' · '))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}"><span>${wk(b)?`<u>${wk(b).n}</u>`:''}${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
   });
   const k=S.view+a,x=V.scrollLeft,y=V.scrollTop;V.innerHTML=h+'</div>';
   if(lastPlan===k){V.scrollLeft=x;V.scrollTop=y}else{V.scrollTop=0;V.scrollLeft=x}
+  lastPlan=k;coin();
+}
+/* Mois affiché dans le coin pendant le défilement */
+const fco=F({month:'short',year:'numeric'}),coin=()=>{const c=document.querySelector('.corner');if(c)c.textContent=fco(mon(S.day)+Math.min(WEEKS*7-1,Math.floor($('view').scrollTop/34)))};
+$('view').addEventListener('scroll',coin,{passive:true});
+/* Frise de trois mois : une ligne par salle ou par film */
+const first=n=>{const d=new Date(n*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/864e5},addM=(n,k)=>{const d=new Date(n*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k,1)/864e5};
+const fmo=F({month:'long',year:'numeric'});
+let G3={a:0,n:0};
+function frise(rows,lw,label,vide,bh=28){
+  const a=first(S.day),z=addM(a,3)-1,n=z-a+1,t=today(),V=$('view'),small=innerWidth<700,pc=d=>100*(d-a)/n;G3={a,n};
+  $('per').textContent=fmo(a)+' à '+fmo(z);
+  let bg='',hd='';
+  for(let d=a;d<=z;d++){const w=wd(d);if(w===5||(d===a&&w===6))bg+=`<div class="gw" style="left:${pc(d)}%;width:${100*Math.min(w===6?1:2,z-d+1)/n}%"></div>`;if(!w)hd+=`<span style="left:${pc(d)}%">${new Date(d*864e5).getUTCDate()}</span>`}
+  for(let k=0;k<3;k++){const d=addM(a,k);hd+=`<b style="left:${pc(d)}%">${fmo(d)}</b>`;if(k)bg+=`<div class="gm" style="left:${pc(d)}%"></div>`}
+  if(t>=a&&t<=z)bg+=`<div class="gn" style="left:${pc(t)}%;width:${100/n}%"></div>`;
+  const A=iso(a),Z=iso(z);
+  const h=rows.map(r=>{
+    const L=r.items.filter(b=>b.start<=Z&&b.end>=A).sort((x,y)=>x.start<y.start?-1:1),ends=[];
+    const bars=L.map(b=>{let l=ends.findIndex(e=>e<b.start);if(l<0)l=ends.length;ends[l]=b.end;const s=Math.max(num(b.start),a),e=Math.min(num(b.end),z);
+      return `<button class="gb ${b.option?'o':''}" data-b="${esc(b.id)}" title="${esc(b.title+' · '+rname(b.room)+' · '+span(b)+(b.option?' · option':'')+(wt(b)?' · '+wt(b):''))}" style="left:calc(${pc(s)}% + 1px);width:calc(${100*(e-s+1)/n}% - 2px);top:${8+l*(bh+3)}px;height:${bh}px;${paint(b)}">${wk(b)?`<u>${wk(b).n}</u>`:''}${label(b)}</button>`}).join('');
+    return `<div class="gr ${r.s?'s':''}">${r.head}<div class="gc" data-row="${esc(r.id)}" style="min-height:${Math.max(1,ends.length)*(bh+3)+13}px">${bg}${bars}</div></div>`}).join('');
+  const k=S.view+a+(rows.length?'':'-'),x=V.scrollLeft,y=V.scrollTop;
+  V.innerHTML=`<div class="gt" style="--lw:${lw}px;--gw:${lw+n*(small?15:12)}px"><div class="gh"><div class="gl" style="z-index:7"></div><div style="flex:1;position:relative">${hd}</div></div>${h}</div>${rows.length?'':`<p style="padding:0 16px">${vide}</p>`}`;
+  if(lastPlan===k){V.scrollLeft=x;V.scrollTop=y}else{V.scrollTop=0;const c=V.querySelector('.gt').scrollWidth-lw;V.scrollLeft=t>=a&&t<=z?Math.max(0,c*(t-a-4)/n):0}
   lastPlan=k;
 }
-const card=(b,w)=>`<button class="card ${b.option?'o':''}" data-b="${esc(b.id)}" style="${paint(b)}">${b.option?'<i>Option</i> ':''}${txt(b)}<small>${w?esc(rname(b.room))+' · ':''}${span(b)}${w?' '+b.end.slice(0,4):''}</small>${b.note?`<small>${esc(b.note)}</small>`:''}</button>`;
+function mois(){
+  const m=all();
+  frise(rooms.filter(r=>!r.cache).map(r=>({id:r.id,s:r.suivi,items:m.filter(b=>b.room===r.id),head:`<div class="gl">${esc(r.name)}</div>`})),innerWidth<700?100:118,b=>esc([b.film||b.montage||b.title,b.film&&b.montage].filter(Boolean).join(' · ')),'Aucune salle à afficher.');
+}
+/* Les films numérotés (TITRE-1, TITRE-2…) sont réunis sous un seul nom */
+function parFilm(){
+  const L=all().filter(blocks),nom=b=>b.film||(b.montage?'Sans film : '+b.montage:b.title),base=n=>n.replace(/[\s-]+\d+$/,''),n={};
+  for(const b of L){const x=nom(b),k=norm(base(x));(n[k]??=new Set()).add(norm(x))}
+  const M=new Map();
+  for(const b of L){const x=nom(b),k=norm(base(x)),g=n[k].size>1,id=g?k:norm(x);if(!M.has(id))M.set(id,{id,name:g?base(x):x,items:[]});M.get(id).items.push(b)}
+  return M;
+}
+const cort=b=>rname(b.room).replace(/^(Salle)\s+0?/i,'$1 ').replace('STPL Maroc','STPL');
+function films(){
+  const M=parFilm();if(S.film&&M.has(S.film))return fiche(M.get(S.film));S.film=null;
+  const a=iso(first(S.day)),z=iso(addM(first(S.day),3)-1);
+  const R=[...M.values()].map(f=>({f,L:f.items.filter(b=>b.start<=z&&b.end>=a)})).filter(x=>x.L.length).map(x=>({...x,d:x.L.reduce((q,b)=>q+(p=>p?len(p):0)(b.start>=a&&b.end<=z?b:{...b,start:b.start<a?a:b.start,end:b.end>z?z:b.end}),0),min:x.L.reduce((q,b)=>b.start<q?b.start:q,'9')})).sort((x,y)=>x.min<y.min?-1:x.min>y.min?1:x.f.name.localeCompare(y.f.name,'fr'));
+  frise(R.map(({f,d,L})=>({id:f.id,items:f.items,head:`<button class="gl" data-film="${esc(f.id)}">${esc(f.name)}<small>${d} jour${d>1?'s':''}</small></button>`})),innerWidth<700?112:170,b=>`${esc(b.montage||'')}<br>${esc(cort(b))}`,'Aucun film sur ces trois mois.',42);
+}
+function fiche(f){
+  lastPlan='';const T=iso(today()),L=f.items.slice().sort((x,y)=>x.start<y.start?-1:1),up=L.filter(b=>b.end>=T),pa=L.filter(b=>b.end<T).reverse(),J=l=>l.reduce((q,b)=>q+len(b),0),j=n=>n+(n>1?' jours':' jour');
+  const par=k=>{const o={};L.forEach(b=>{const x=k(b)||'Non précisé';o[x]=(o[x]||0)+len(b)});return Object.entries(o).sort((x,y)=>y[1]-x[1]).map(([x,n])=>`<p><span>${esc(x)}</span><b>${j(n)}</b></p>`).join('')};
+  const pr=[...new Set(L.map(b=>b.prod).filter(Boolean))],ul=(t,l)=>l.length?`<h2>${t} (${j(J(l))})</h2>`+l.slice(0,200).map(b=>card(b,1)).join(''):'';
+  $('view').innerHTML=`<div class="list" style="max-width:900px"><div class="fic"><button data-film="">‹ Tous les films</button></div><div class="fic"><i style="${paint(L[L.length-1])}"></i><h2>${esc(f.name)}</h2></div><p style="margin:8px 0 0">${pr.length?'Production : '+esc(pr.join(', '))+'. ':''}${j(J(L))} de salle au total, du ${fy(num(L[0].start))} au ${fy(Math.max(...L.map(b=>num(b.end))))}.</p>
+  <div class="tot"><div><h2>Par personne au montage</h2>${par(b=>b.montage)}</div><div><h2>Par salle</h2>${par(b=>rname(b.room))}</div></div>${ul('En cours et à venir',up)}${ul('Passées',pa)}</div>`;
+}
+/* Numéro de semaine : même film et même personne au montage. Repart à 1 après plus de 4 semaines sans réservation */
+let wkM=new Map(),wkL,wkO,wkR;
+function semaines(){
+  if(wkL===live&&wkO===old&&wkR===rooms)return wkM;wkL=live;wkO=old;wkR=rooms;wkM=new Map();const G=new Map();
+  for(const b of all()){if(!blocks(b))continue;const k=norm(b.film||b.montage?(b.film||'')+' '+(b.montage||''):b.title).split(/[^a-z0-9]+/).filter(Boolean).sort().join(' ');if(!G.has(k))G.set(k,[]);G.get(k).push(b)}
+  for(const L of G.values()){
+    const W=[...new Set(L.flatMap(b=>{const o=[];for(let w=mon(num(b.start));w<=num(b.end);w+=7)o.push(w);return o}))].sort((x,y)=>x-y),S=[];
+    for(const w of W){const l=S[S.length-1];if(l&&w-l[l.length-1]<=35)l.push(w);else S.push([w])}
+    const at=new Map();for(const l of S)l.forEach((w,i)=>at.set(w,[i+1,l.length]));
+    for(const b of L){if(/-\d+$/.test(b.film||''))continue;const x=at.get(mon(num(b.start))),y=at.get(mon(num(b.end)));if(x[1]>1)wkM.set(b.id,{n:x[0]===y[0]?''+x[0]:x[0]+'-'+y[0],t:x[1]})}
+  }
+  return wkM;
+}
+const wk=b=>semaines().get(b.id),wt=b=>{const w=wk(b);return w?`semaine ${w.n} sur ${w.t}`:''};
+const card=(b,w)=>`<button class="card ${b.option?'o':''}" data-b="${esc(b.id)}" style="${paint(b)}">${b.option?'<i>Option</i> ':''}${txt(b)}<small>${w?esc(rname(b.room))+' · ':''}${span(b)}${w?' '+b.end.slice(0,4):''}${wt(b)?' · '+wt(b):''}</small>${b.note?`<small>${esc(b.note)}</small>`:''}</button>`;
 function jour(){
   lastPlan='';const a=mon(S.day),D=iso(S.day),t=today();
   $('per').textContent=fl(S.day);
@@ -63,7 +131,7 @@ function jour(){
     h+=`<h2>${s?'Présences, prêts et travaux':lib+(lib>1?' salles libres sur ':' salle libre sur ')+R.length}</h2>`;
     for(const r of R){const L=on(r),f=!L.some(blocks);
       if(s&&!L.length&&!canW)continue;
-      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||!L.length)?(!s&&wd(S.day)>4?'<span style="color:var(--soft)">Libre, week-end</span>':canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':S.clip?'Libre, coller':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
+      h+=`<div class="row"><b>${esc(r.name)}</b><div>${L.map(b=>card(b)).join('')}${f&&(!s||!L.length)?(canW?`<button class="free" data-new="${esc(r.id)}">${s?'Ajouter':S.clip?'Libre, coller':'Libre, réserver'}</button>`:'<span>Libre</span>'):''}</div></div>`}
   }
   $('view').innerHTML=h+'</div>';
 }
@@ -77,8 +145,9 @@ function recherche(){
 }
 
 /* Formulaire */
-const FI=['film','montage','prod','room','start','end','option','annexe','rep','note'];
+const FI=['film','montage','prod','room','start','end','option','annexe','rep','note','weekend'];
 function open(b,ro){
+  if(b.weekend===undefined)b={...b,weekend:hasWE(b)};
   S.form={...b,ro:!!ro};const n=!b.id;
   $('dt').textContent=n?'Réserver une salle':ro?'Réservation':'Modifier la réservation';
   $('f-room').innerHTML=rooms.filter(r=>!r.cache||r.id===b.room).map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
@@ -89,9 +158,9 @@ function open(b,ro){
   $('rep').hidden=!n;$('del').hidden=n||ro;$('copy').hidden=n||!canW;$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
   if(!$('dlg').open)$('dlg').showModal();
 }
-function kind(){const s=!blocks(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s);$('f-we').hidden=s||S.form.ro}
+function kind(){const s=!blocks(S.form);$('lf').textContent=s?'Intitulé':'Film';document.querySelectorAll('.m').forEach(e=>e.hidden=s);$('f-wi').hidden=$('f-weekend').parentElement.hidden=s||S.form.ro}
 function sw(){const c=hex(S.form.color);$('sw').innerHTML=[...new Set([c,...PAL])].map(x=>`<button type="button" data-c="${x}" aria-label="Couleur ${x}" aria-pressed="${x===c}" style="background:${x}"></button>`).join('')}
-const fresh=(r,s,e)=>({film:'',montage:'',prod:'',room:r||rooms.find(x=>!x.cache)?.id,start:iso(s),end:iso(e??s),color:'#d5d8dd',option:false,annexe:false,note:'',rep:'1'});
+const fresh=(r,s,e)=>({film:'',montage:'',prod:'',room:r||rooms.find(x=>!x.cache)?.id,start:iso(s),end:iso(e??s),color:'#d5d8dd',option:false,annexe:false,note:'',rep:'1',weekend:we(s)||we(e??s)});
 $('fm').addEventListener('input',e=>{
   const k=e.target.id.slice(2),v=e.target.type==='checkbox'?e.target.checked:e.target.value;S.form[k]=v;$('err').hidden=true;
   if(k==='room'||k==='annexe')kind();
@@ -114,9 +183,8 @@ $('fm').onsubmit=async e=>{
   if(d.end<d.start)return fail('La date de fin précède la date de début.');
   const N=f.id?1:+f.rep||1;
   if(N>1&&num(d.end)-num(d.start)>6)return fail('Pour répéter chaque semaine, la réservation doit durer 7 jours au plus.');
-  const o=f.id&&live.find(b=>b.id===f.id),same=o&&o.start===d.start&&o.end===d.end&&o.room===d.room&&blocks(o)===blocks(d);
-  const items=(same?[d]:Array.from({length:N},(_,i)=>parts({...d,start:iso(num(d.start)+7*i),end:iso(num(d.end)+7*i)})).flat()).map((x,i)=>({id:i||!f.id?nid():f.id,data:x}));
-  if(!items.length)return fail('Les week-ends restent libres. Choisissez un jour du lundi au vendredi.');
+  const o=f.id&&live.find(b=>b.id===f.id),same=o&&o.start===d.start&&o.end===d.end&&o.room===d.room&&blocks(o)===blocks(d)&&!!f.weekend===hasWE(o);
+  const items=(same?[d]:Array.from({length:N},(_,i)=>parts({...d,start:iso(num(d.start)+7*i),end:iso(num(d.end)+7*i)},f.weekend)).flat()).map((x,i)=>({id:i||!f.id?nid():f.id,data:x}));
   const was=f.id&&live.find(b=>b.id===f.id);$('ok').disabled=true;
   try{
     await store(items);$('dlg').close();
@@ -136,36 +204,37 @@ $('cancel').onclick=()=>$('dlg').close();$('dlg').addEventListener('close',()=>S
 let tt;function toast(t,undo){const T=$('toast'),b=T.lastElementChild;T.firstElementChild.textContent=t;T.hidden=false;b.hidden=!undo;clearTimeout(tt);tt=setTimeout(()=>T.hidden=true,8000);
   b.onclick=async()=>{T.hidden=true;try{await undo();toast('Annulé')}catch(x){toast(x.conflict?'Impossible d’annuler : le créneau a été repris.':why(x))}}}
 
-/* Les week-ends restent libres : une réservation de salle est découpée en semaines de travail */
-const we=d=>wd(d)>4;
-function parts(b){
-  if(!blocks(b))return[b];const o=[];
+/* Une longue période saute les week-ends, sauf si on demande de les inclure */
+const we=d=>wd(d)>4,len=b=>num(b.end)-num(b.start)+1;
+const hasWE=b=>{for(let d=num(b.start);d<=num(b.end);d++)if(we(d))return true;return false};
+function parts(b,avec){
+  if(avec||!blocks(b))return[b];const o=[];
   for(let d=num(b.start);d<=num(b.end);d++){if(we(d))continue;const l=o[o.length-1];if(l&&num(l.end)===d-1)l.end=iso(d);else o.push({...b,start:iso(d),end:iso(d)})}
-  return o;
+  return o.length?o:[b];
 }
-const len=b=>{const n=num(b.end)-num(b.start)+1;return blocks(b)?parts(b).reduce((s,p)=>s+num(p.end)-num(p.start)+1,0)||n:n};
-function shift(b,s,n){
-  if(!blocks(b))return{...b,start:iso(s),end:iso(s+n-1)};while(we(s))s++;
-  let e=s;for(let k=1;k<n;){e++;if(!we(e))k++}return{...b,start:iso(s),end:iso(e)};
+/* Pose n jours à partir de s. Un ou deux jours posés sur un week-end y restent */
+function place(b,s,n,avec){
+  if(avec||!blocks(b)||(we(s)&&n<=2))return[{...b,start:iso(s),end:iso(s+n-1)}];while(we(s))s++;
+  let e=s;for(let k=1;k<n;){e++;if(!we(e))k++}return parts({...b,start:iso(s),end:iso(e)});
 }
 const back=(it,was)=>was?async()=>{if(it.length>1)await wipe(it.slice(1).map(i=>i.id));await store([{id:it[0].id,data:body(was)}])}:()=>wipe(it.map(i=>i.id));
 
 /* Copier et coller : la copie garde le film, le montage, la production, la couleur, la note et la durée */
 function clip(b){
-  S.clip=b?{...body(b),n:b.n||len(b)}:null;$('clip').hidden=!b;if(S.view==='jour')render();
+  S.clip=b?{...body(b),n:b.n||len(b),w:b.w??hasWE(b)}:null;$('clip').hidden=!b;if(S.view==='jour')render();
   if(b)$('clip').firstElementChild.textContent=`Copié : ${b.title} (${S.clip.n>1?S.clip.n+' jours':'1 jour'}). ${matchMedia('(hover:hover)').matches?'Cliquez sur':'Touchez'} une case libre pour coller.`;
 }
 $('clip').lastElementChild.onclick=()=>clip(null);
-$('copy').onclick=()=>{const b=all().find(x=>x.id===S.form?.id);$('dlg').close();if(!b)return;clip(b);if(S.view==='recherche'){S.view=innerWidth<700?'jour':'planning';render()}};
+$('copy').onclick=()=>{const b=all().find(x=>x.id===S.form?.id);$('dlg').close();if(!b)return;clip(b);if(S.view==='recherche'||S.view==='films'){S.film=null;S.view=innerWidth<700?'jour':'planning';render()}};
 function paste(r,d){
-  const {n,...c}=S.clip,to=shift({...c,room:r},d,n),P=parts(to);
+  const {n,w,...c}=S.clip,P=place({...c,room:r},d,n,w),to={...P[0],end:P[P.length-1].end};
   if(!!room(r)?.suivi!==!!room(c.room)?.suivi)return toast('Cette copie ne peut pas être collée dans cette colonne.');
   const o=blocks(to)&&all().find(b=>b.room===r&&blocks(b)&&P.some(p=>hit(b,p)));
   if(o)return toast(`${rname(r)} est déjà prise : ${o.title}, ${span(o)}`);
   const it=P.map(p=>({id:nid(),data:body(p)}));toast('Collage…');
   queue=queue.then(()=>store(it)).then(()=>toast(`Collé : ${rname(r)}, ${span(to)}${P.length>1?', hors week-end':''}`,back(it)),x=>{toast(x.conflict?`${rname(r)} vient d’être prise : ${x.conflict[0].title}`:why(x));oops(x)});
 }
-const neuf=(r,s,e=s)=>S.clip?paste(r,s):!room(r)?.suivi&&we(s)&&we(e)&&e-s<2?toast('Les week-ends restent libres.'):open(fresh(r,s,e));
+const neuf=(r,s,e=s)=>S.clip?paste(r,s):open(fresh(r,s,e));
 let over=null;
 addEventListener('pointermove',e=>{over=e.target.closest?.('.c')?{c:e.target.closest('.c'),y:e.clientY}:null},{passive:true});
 addEventListener('keydown',e=>{
@@ -185,14 +254,22 @@ $('csv').onclick=()=>{const q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download='Planning LFB.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 
 /* Navigation */
-document.querySelector('.tabs').onclick=e=>{const v=e.target.dataset.v;if(v){S.view=v;render();$('view').scrollTop=0;if(v==='recherche')$('q').focus()}};
+document.querySelector('.tabs').onclick=e=>{const v=e.target.dataset.v;if(v){S.view=v;S.film=null;render();$('view').scrollTop=0;if(v==='recherche')$('q').focus()}};
 const go=n=>{if(Number.isFinite(n)){S.day=n;render()}};
-$('prev').onclick=()=>go(S.day-(S.view==='jour'?7:28));$('next').onclick=()=>go(S.day+(S.view==='jour'?7:28));$('now').onclick=()=>{lastPlan='';go(today())};
+const pas=k=>go(S.view==='mois'||S.view==='films'?addM(S.day,3*k):S.day+k*(S.view==='jour'?7:28));$('prev').onclick=()=>pas(-1);$('next').onclick=()=>pas(1);$('now').onclick=()=>{lastPlan='';go(today())};
 $('goto').onchange=e=>{if(e.target.value){lastPlan='';go(num(e.target.value))}};
 $('q').oninput=e=>{S.q=e.target.value;recherche()};
-$('add').onclick=()=>{let d=S.day;while(we(d))d++;open(fresh(null,d))};
+$('add').onclick=()=>{let d=S.day;if(S.view!=='jour')while(we(d))d++;open(fresh(null,d))};
 const show=id=>{const b=all().find(x=>x.id===id);if(b)open(b,!canW||b.arch)};
-$('view').onclick=e=>{if(noclick){noclick=false;return}const t=e.target.closest('[data-b],[data-d],[data-new]');if(!t)return;
+$('view').onclick=e=>{if(noclick){noclick=false;return}const t=e.target.closest('[data-b],[data-d],[data-new],[data-film],.gc');if(!t)return;
+  if(t.dataset.film!==undefined){S.film=t.dataset.film||null;lastPlan='';render();$('view').scrollTop=0;return}
+  if(t.classList.contains('gc')){
+    if(!canW)return;const r=t.getBoundingClientRect(),d=G3.a+Math.max(0,Math.min(G3.n-1,Math.floor((e.clientX-r.left)/r.width*G3.n))),id=t.dataset.row;
+    if(S.view==='mois')return neuf(id,d);
+    const f=parFilm().get(id),l=f?.items.slice().sort((x,y)=>x.start<y.start?1:-1)[0];
+    return open({...fresh(l?.room,d),...(l?{film:l.film,montage:l.montage,prod:l.prod,color:l.color,picked:true}:{})});
+  }
+ 
   if(t.dataset.b)show(t.dataset.b);else if(t.dataset.d)go(+t.dataset.d);else neuf(t.dataset.new,S.day)};
 /* Souris : glisser sur plusieurs jours. Tactile : toucher une case. */
 let drag=null;const at=(c,y)=>Math.max(0,Math.min(WEEKS*7-1,Math.floor((y-c.getBoundingClientRect().top)/34)));
@@ -221,7 +298,7 @@ function mvDraw(){
   if(mode==='bas')e=Math.max(s,d);else if(mode==='haut')s=Math.min(e,d);
   else{s=d-mv.off;const c=colAt(x)?.dataset.r;if(c&&!!room(c)?.suivi===!!room(b.room)?.suivi)r=c}
   const same=r===b.room&&s===s0&&e===e0||(mode==='tout'&&r===b.room&&s===s0);
-  let P=same?[b]:mode==='tout'?parts(shift({...b,room:r},s,len(b))):parts({...b,start:iso(s),end:iso(e)});if(!P.length)P=[b];
+  const P=same?[b]:mode==='tout'?place({...b,room:r},s,len(b),hasWE(b)):parts({...b,start:iso(s),end:iso(e)},hasWE(b)||we(mode==='bas'?e:s));
   mv.parts=P;const t=mv.to={...b,room:r,start:P[0].start,end:P[P.length-1].end};
   mv.bad=blocks(t)?all().find(o=>o.id!==b.id&&o.room===r&&blocks(o)&&P.some(p=>hit(o,p))):null;
   const a=mon(S.day),i=rooms.filter(q=>!q.cache).findIndex(q=>q.id===r)+2,z=a+WEEKS*7-1;
@@ -319,7 +396,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 /* Démarrage */
 const draw=()=>{if(!drag&&!mv?.on)render()};
 (async()=>{
-  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';$('q').value=S.q;form=s.form;if(s.clip)clip({...s.clip,end:iso(num(s.clip.start)+s.clip.n-1)})}}catch{}
+  let form=null;try{const s=JSON.parse(sessionStorage.getItem('lfb.vue'));sessionStorage.removeItem('lfb.vue');if(s){S.view=s.view;S.day=s.day;S.q=s.q||'';S.film=s.film||null;$('q').value=S.q;form=s.form;if(s.clip)clip({...s.clip,end:iso(num(s.clip.start)+s.clip.n-1)})}}catch{}
   render();
   if(!Z.ready){$('lgo').hidden=true;return login('L’application n’est pas encore reliée à Google : complétez le fichier config.js.')}
   const r=Z.back(),c=Z.ls.get('copie');if(c)use(c);

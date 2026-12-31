@@ -16,7 +16,7 @@
   const q = tab => "'" + tab.replace(/'/g, "''") + "'";
   const FIRST = 1700;
 
-  const readInput = g => ({ spreadsheetId: g.id, ranges: [q(g.tab) + '!A1:Z1', q(g.tab) + `!A${FIRST}:Z`], fields: ['sheets.properties.sheetId', 'sheets.merges', 'sheets.data.startRow', 'sheets.data.rowData.values.formattedValue'] });
+  const readInput = g => ({ spreadsheetId: g.id, ranges: [q(g.tab) + '!A1:Z1', q(g.tab) + `!A${FIRST}:Z`], fields: ['sheets.properties.sheetId', 'sheets.properties.gridProperties.rowCount', 'sheets.merges', 'sheets.data.startRow', 'sheets.data.rowData.values.formattedValue'] });
   const colorInput = (g, cells) => ({ spreadsheetId: g.id, ranges: cells.map(c => `${q(g.tab)}!${colL(c.x)}${c.y + 1}`), fields: ['sheets.data.startRow', 'sheets.data.startColumn', 'sheets.data.rowData.values.formattedValue', 'sheets.data.rowData.values.userEnteredFormat.backgroundColor'] });
 
   const MO = ['janv', 'fev', 'mars', 'avr', 'mai', 'juin', 'juil', 'aou', 'sept', 'oct', 'nov', 'dec'];
@@ -41,6 +41,7 @@
       cols[x] = { room: r.id, off: 0 }; byRoom[r.id] = [x];
       if (!heads[x + 1] && x + 1 < 26) { cols[x + 1] = { room: r.id, off: 1 }; byRoom[r.id].push(x + 1); }
     }
+    let lastRow = y0 + rows.length - 1; while (lastRow > y0 && !txt(lastRow - y0, 0)) lastRow--; // dernière ligne datée
     const occ = new Map(), mg = new Map();
     for (const m of merges) { mg.set(m.startRowIndex + ',' + m.startColumnIndex, m); for (let y = m.startRowIndex; y < m.endRowIndex; y++) for (let x = m.startColumnIndex; x < m.endColumnIndex; x++) occ.set(y + ',' + x, m.startRowIndex + ',' + m.startColumnIndex); }
     const cells = [];
@@ -54,7 +55,7 @@
         if (start >= cut) cells.push({ id, x, y, y1: m ? m.endRowIndex : y + 1, ...cols[x], start, end, lab });
       }
     });
-    return { sheetId: sheet.properties.sheetId, cells, occ, rowOf, dayOf, byRoom, last: y0 + rows.length };
+    return { sheetId: sheet.properties.sheetId, cells, occ, rowOf, dayOf, byRoom, last: lastRow + 1, grid: sheet.properties.gridProperties?.rowCount };
   }
   function addColors(cells, sheet) {
     const at = new Map(sheet.data.map(d => [(d.startRow || 0) + ',' + (d.startColumn || 0), d]));
@@ -82,6 +83,21 @@
   }
 
   const rgb = c => ({ red: parseInt(c.substr(1, 2), 16) / 255, green: parseInt(c.substr(3, 2), 16) / 255, blue: parseInt(c.substr(5, 2), 16) / 255 });
+
+  /* Ajoute des dates en bas de la feuille, jusqu'à la fin du mois de la réservation la plus lointaine */
+  function extend(P, far) {
+    if (!far || !P.grid || P.rowOf(far) < P.last) return [];
+    const d = new Date(num(far) * DAY), to = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0) / DAY, y0 = P.last, y1 = P.rowOf(iso(to)) + 1;
+    if (y1 - y0 > 800) return [];
+    const sid = P.sheetId, G = (a, b, x, x1) => ({ sheetId: sid, startRowIndex: a, endRowIndex: b, startColumnIndex: x, endColumnIndex: x1 }), req = [];
+    if (y1 > P.grid) req.push({ appendDimension: { sheetId: sid, dimension: 'ROWS', length: y1 - P.grid } });
+    req.push({ copyPaste: { source: G(y0 - 7, y0, 0, 1), destination: G(y0, y1, 0, 1), pasteType: 'PASTE_FORMAT' } });
+    const rows = []; for (let y = y0; y < y1; y++) rows.push({ values: [{ userEnteredValue: { numberValue: P.dayOf(y) + 25569 } }] });
+    req.push({ updateCells: { start: { sheetId: sid, rowIndex: y0, columnIndex: 0 }, rows, fields: 'userEnteredValue' } });
+    req.push({ repeatCell: { range: G(y0, y1, 1, 26), cell: {}, fields: 'userEnteredFormat.backgroundColorStyle' } });
+    for (let y = y0; y < y1; y++) { const w = new Date(P.dayOf(y) * DAY).getUTCDay(); if (w !== 6 && !(w === 0 && y === y0)) continue; req.push({ repeatCell: { range: G(y, Math.min(y1, y + (w === 6 ? 2 : 1)), 1, 26), cell: { userEnteredFormat: { backgroundColorStyle: { rgbColor: rgb('#d9d9d9') } } }, fields: 'userEnteredFormat.backgroundColorStyle' } }); }
+    P.last = y1; return req;
+  }
 
   /* Compare les trois états et décide */
   function plan(P, docs, liens, rooms, cut, notes) {
@@ -150,5 +166,5 @@
   function make(c, f, note, ax) {
     return { title: [f.film, f.montage, f.prod].filter(Boolean).join(' / '), film: f.film, montage: f.montage, prod: f.prod, room: c.room, start: c.start, end: c.end, color: c.color, option: !!f.option, note: note || '', ...(ax ? { annexe: true } : {}) };
   }
-  root.LFBSync = { readInput, colorInput, parse, addColors, plan, key, sig, fields, make, norm };
+  root.LFBSync = { readInput, colorInput, parse, addColors, plan, extend, key, sig, fields, make, norm };
 })(typeof window === 'undefined' ? globalThis : window);
