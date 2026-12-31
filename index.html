@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Planning LFB</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; object-src 'none'">
+<meta name="description" content="Planning de réservation des salles de montage">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Planning LFB">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111418,#f1f3f5);--soft:light-dark(#5a626c,#a3acb8);--line:light-dark(#dfe3e8,#2a3039);--we:light-dark(#eef0f3,#181d25);--raise:light-dark(#fff,#1a2029);--red:light-dark(#d91f1a,#ff6b62);--btn:light-dark(#111418,#f1f3f5);--btnink:light-dark(#fff,#111418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--raise);cursor:pointer;font-weight:600}
+button.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+button.warn{color:var(--red)}
+:focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+h1{font-size:22px;font-weight:800;line-height:1.05;margin:0}
+.tabs{display:flex;background:var(--we);border-radius:12px;padding:3px}
+.tabs button{border:0;background:none;min-height:38px}
+.tabs [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+.grow{flex:1}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px}
+.nav b{font-size:18px;font-weight:800}
+.nav input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
+#msg{margin:0 16px 10px;padding:10px 14px;border-radius:10px;background:var(--we);font-size:15px}
+main{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+a{color:inherit}
+@media(max-width:699px){header h1{font-size:19px}header>button{padding:0 9px;font-size:14px}header{gap:8px 6px}#toast{width:calc(100vw - 32px);bottom:calc(82px + env(safe-area-inset-bottom,0px))!important}#add{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;min-height:54px;border-radius:27px;box-shadow:0 4px 14px #0005}.tabs{order:5;width:100%}.tabs button{flex:1}main{padding-bottom:84px}.nav b{order:5;width:100%}.nav input[type=date]{width:140px}dialog .act .grow{display:none}}
+</style>
+<header>
+  <h1>Planning LFB</h1>
+  <div class="tabs" role="group" aria-label="Vue">
+    <button data-v="planning">Planning</button><button data-v="jour">Jour</button><button data-v="recherche">Recherche</button>
+  </div>
+  <span class="grow"></span>
+  <button id="inst" hidden>Installer</button>
+  <button id="gs" hidden>À jour</button>
+  <button id="cfg" aria-label="Salles et export">Réglages</button>
+  <button id="add" class="main">Réserver</button>
+</header>
+<div class="nav" id="nav">
+  <button id="prev" aria-label="Période précédente">‹</button>
+  <button id="now">Aujourd'hui</button>
+  <button id="next" aria-label="Période suivante">›</button>
+  <b id="per"></b>
+  <span class="grow"></span>
+  <input type="date" id="goto" aria-label="Aller à une date">
+</div>
+<div class="nav" id="snav" hidden><input type="search" id="q" placeholder="Film, monteuse, production…" aria-label="Rechercher" style="flex:1"></div>
+<p id="msg" role="status">Chargement du planning…</p>
+<style>
+.g{display:grid;position:relative;grid-auto-rows:34px}
+.h{position:sticky;top:0;z-index:6;background:var(--bg);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;border-bottom:2px solid var(--ink);padding:0 6px;text-align:center;line-height:1.1}
+.h.s{color:var(--soft)}
+.d{position:sticky;left:0;z-index:5;background:var(--bg);font-size:14px;display:flex;align-items:center;padding:0 8px 0 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+.d.we{background:var(--we);color:var(--soft)}.d.mo{border-top:1px solid var(--soft);font-weight:600}
+.d.now{color:#fff;background:#d91f1a;font-weight:800}
+.corner{left:0;z-index:7}
+.r{border-bottom:1px solid var(--line);grid-column:2/-1}.r.we{background:var(--we)}.r.mo{border-top:1px solid var(--soft)}.r.now{background:light-dark(#ffe9e8,#3a1a1b)}
+.c{border-left:1px solid var(--line);z-index:1;cursor:cell}
+.sel{z-index:2;margin:1px 3px;border-radius:8px;background:#0a5cff55;pointer-events:none}
+.b{z-index:3;margin:1px 3px;border:0;border-radius:8px;padding:5px 8px;min-height:0;font-size:14px;font-weight:600;line-height:1.2;text-align:left;overflow:clip;display:flex;align-items:flex-start;overflow-wrap:break-word}
+.b span{position:sticky;top:50px;display:block}.b.one span{white-space:nowrap}
+.mvb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;position:relative}
+.mvb::after{content:'';position:absolute;left:50%;bottom:3px;width:26px;height:3px;margin-left:-13px;border-radius:2px;background:currentColor;opacity:.4}
+@media(hover:hover){.mvb{cursor:grab}}
+.ghost{z-index:4;pointer-events:none;margin:1px 3px;border-radius:8px;padding:5px 8px;font-size:14px;font-weight:800;line-height:1.2;overflow:clip;outline:3px solid #0a5cff;outline-offset:-1px;box-shadow:0 8px 22px #0006}
+.ghost.no{outline-color:#d91f1a;background-image:repeating-linear-gradient(135deg,#d91f1a55 0 8px,#0000 8px 16px)}
+.gone{opacity:.3}
+.moving,.moving *{cursor:grabbing!important}
+.o{background-image:repeating-linear-gradient(135deg,#fff6 0 6px,#0000 6px 13px);outline:2px dashed var(--ink);outline-offset:-2px}
+.o i,.card i{font-style:normal;font-weight:800}
+.b b,.card b{font-weight:800}.b em,.card em{display:block;font-style:normal;font-weight:500}.b.one em{display:inline;margin-left:5px}
+</style>
+<style>
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:0 16px 12px;max-width:760px}
+.week button{padding:4px 0;min-height:58px;line-height:1.15;font-size:13px}
+.week b{display:block;font-size:20px;font-weight:800}
+.week [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+.week .t b{color:var(--red)}.week [aria-pressed=true].t b{color:inherit}
+.list{padding:0 16px 24px;max-width:760px}
+.list h2{font-size:15px;margin:18px 0 6px}
+.row{display:grid;grid-template-columns:minmax(0,112px) minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
+.row>b{font-size:15px}
+.card{display:block;width:100%;text-align:left;border:0;padding:9px 12px;font-weight:600;line-height:1.25;overflow-wrap:break-word}
+.card+.card{margin-top:6px}
+.card small{display:block;font-size:13px;font-weight:500}
+.free{width:100%;border-style:dashed;color:var(--soft);text-align:left;font-weight:500}
+</style>
+<main id="view"></main>
+<style>
+dialog{border:0;border-radius:18px;background:var(--raise);color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:20px;box-shadow:0 20px 60px #0007}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 14px;font-size:22px;font-weight:800;line-height:1.1}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.f label{display:grid;gap:4px;font-size:14px;font-weight:600}.f .w{grid-column:1/-1}
+.f input:not([type=checkbox]),.f select,.f textarea,.rm input{width:100%;min-height:44px;font-size:16px;font-weight:400;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px}
+.f .ck{display:flex;align-items:center;gap:10px;min-height:44px}
+input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
+.sw{display:flex;flex-wrap:wrap;gap:6px}
+.sw button{width:44px;padding:0;border:3px solid var(--raise);outline:1px solid var(--line)}
+.sw [aria-pressed=true]{outline:3px solid var(--ink)}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;justify-content:flex-end}
+#err{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:light-dark(#ffe9e8,#3a1a1b)}
+#err button{margin:8px 6px 0 0}
+.rm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:8px;align-items:center}
+.rm label{display:flex;gap:8px;align-items:center;font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--btn);color:var(--btnink);border-radius:12px;padding:6px 8px 6px 16px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 32px);min-height:52px}
+#toast span{flex:1}#toast button{flex:none;padding:0 10px;background:none;border:0;text-decoration:underline}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><form id="fm" class="fm" novalidate>
+  <h2 id="dt">Réserver une salle</h2>
+  <div class="f">
+    <label class="w"><span id="lf">Film</span><input id="f-film" list="k-film" autocomplete="off" maxlength="120"></label>
+    <label class="m">Montage<input id="f-montage" list="k-montage" autocomplete="off" maxlength="80"></label>
+    <label class="m">Production<input id="f-prod" list="k-prod" autocomplete="off" maxlength="80"></label>
+    <label class="w">Salle<select id="f-room"></select></label>
+    <label>Du<input type="date" id="f-start"></label>
+    <label>Au (inclus)<input type="date" id="f-end"></label>
+    <label class="ck"><input type="checkbox" id="f-option">Option, à confirmer</label>
+    <label class="ck"><input type="checkbox" id="f-annexe">Simple note, ne bloque pas la salle</label>
+    <label class="w" id="rep">Répéter chaque semaine<select id="f-rep"></select></label>
+    <div class="w"><span style="font-size:14px;font-weight:600">Couleur</span><div class="sw" id="sw"></div></div>
+    <label class="w">Note<textarea id="f-note" rows="2" maxlength="600"></textarea></label>
+  </div>
+  <div id="err" role="alert" hidden></div>
+  <div class="act"><button type="button" id="del" class="warn">Supprimer</button><span class="grow"></span><button type="button" id="cancel">Fermer</button><button class="main" id="ok">Enregistrer</button></div>
+</form></dialog>
+<datalist id="k-film"></datalist><datalist id="k-montage"></datalist><datalist id="k-prod"></datalist>
+<dialog id="cdlg" aria-labelledby="ct"><h2 id="ct">Réglages</h2>
+  <p>Salles affichées sur cet appareil. Pour renommer ou ajouter une salle, modifiez la première ligne de la feuille Google.</p>
+  <div id="rooms"></div>
+  <div class="act"><button id="csv">Exporter en CSV</button><button id="cclose" class="main">Fermer</button></div>
+</dialog>
+<dialog id="gdlg" aria-labelledby="gt"><h2 id="gt">Feuille Google</h2>
+  <div id="gbody"></div>
+  <div class="act"><button id="gout" class="warn">Se déconnecter</button><button id="gclose">Fermer</button><button id="ggo" class="main">Actualiser</button></div>
+</dialog>
+<dialog id="idlg" aria-labelledby="it"><h2 id="it">Installer Planning LFB</h2><div id="ibody"></div><div class="act"><button id="iclose" class="main">Fermer</button></div></dialog>
+<style>
+#login{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center}
+#login img{width:104px;height:104px;border-radius:24px}#login h2{font-size:36px;font-weight:800;line-height:1.05;margin:6px 0 0}#login p{margin:0;max-width:40ch;color:var(--soft)}#login button{min-height:52px;padding:0 24px}
+#idlg ol{padding-left:22px;margin:0}#idlg li{margin:8px 0}
+</style>
+<div id="login" hidden><img src="icons/192.png" alt=""><h2>Planning LFB</h2><p id="lmsg">Connectez-vous avec le compte Google de votre société.</p><button id="lgo" class="main">Continuer avec Google</button><button id="linst">Installer l’application</button></div>
+<div id="toast" role="status" hidden><span></span><button>Annuler</button></div>
+<script src="config.js"></script>
+<script src="sync.js"></script>
+<script src="google.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
