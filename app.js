@@ -17,9 +17,11 @@ const room=id=>rooms.find(r=>r.id===id),rname=id=>room(id)?.name||'Salle supprim
 const blocks=b=>!b.annexe&&!room(b.room)?.suivi;
 const hit=(a,b)=>a.start<=b.end&&b.start<=a.end;
 const all=()=>old.concat(live);
-const tit=d=>[d.film,d.montage,d.prod].filter(Boolean).join(' / ')||d.title||'Sans titre';
+/* « TITRE-3 » : le numéro écrit à la main est remplacé par celui que l'application calcule */
+const nu=f=>String(f||'').replace(/-\d+$/,''),man=f=>/-\d+$/.test(f||'');
+const tit=d=>[nu(d.film),d.montage,d.prod].filter(Boolean).join(' / ')||d.title||'Sans titre';
 const txt=b=>TX(b).replace(/-(?=\d)/g,'\u2011');
-const TX=b=>b.film||b.montage||b.prod?`<b>${esc(b.film||b.montage)}</b>${[b.film&&b.montage,b.prod].filter(Boolean).map(x=>`<em>${esc(x)}</em>`).join('')}`:`<b>${esc(b.title)}</b>`;
+const TX=b=>b.film||b.montage||b.prod?`<b>${esc(nu(b.film)||b.montage)}</b>${[b.film&&b.montage,b.prod].filter(Boolean).map(x=>`<em>${esc(x)}</em>`).join('')}`:`<b>${esc(b.title)}</b>`;
 const valid=(d,id)=>d&&/^\d{4}-\d\d-\d\d$/.test(d.start)&&/^\d{4}-\d\d-\d\d$/.test(d.end)?{...d,title:tit(d),id}:null;
 const msg=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
 let WEEKS=10;
@@ -60,12 +62,12 @@ $('view').addEventListener('scroll',coin,{passive:true});
 const first=n=>{const d=new Date(n*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/864e5},addM=(n,k)=>{const d=new Date(n*864e5);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+k,1)/864e5};
 const fmo=F({month:'long',year:'numeric'});
 let G3={a:0,n:0};
-function frise(rows,lw,label,vide,bh=28){
-  const a=first(S.day),z=addM(a,3)-1,n=z-a+1,t=today(),V=$('view'),small=innerWidth<700,pc=d=>100*(d-a)/n;G3={a,n};
+function frise(rows,lw,label,vide,bh=28,z=addM(first(S.day),3)-1){
+  const a=first(S.day),n=z-a+1,t=today(),V=$('view'),small=innerWidth<700,pc=d=>100*(d-a)/n;G3={a,n};
   $('per').textContent=fmo(a)+' à '+fmo(z);
   let bg='',hd='';
   for(let d=a;d<=z;d++){const w=wd(d);if(w===5||(d===a&&w===6))bg+=`<div class="gw" style="left:${pc(d)}%;width:${100*Math.min(w===6?1:2,z-d+1)/n}%"></div>`;if(!w)hd+=`<span style="left:${pc(d)}%">${new Date(d*864e5).getUTCDate()}</span>`}
-  for(let k=0;k<3;k++){const d=addM(a,k);hd+=`<b style="left:${pc(d)}%">${fmo(d)}</b>`;if(k)bg+=`<div class="gm" style="left:${pc(d)}%"></div>`}
+  for(let k=0,d=a;d<=z;d=addM(a,++k)){hd+=`<b style="left:${pc(d)}%">${fmo(d)}</b>`;if(k)bg+=`<div class="gm" style="left:${pc(d)}%"></div>`}
   if(t>=a&&t<=z)bg+=`<div class="gn" style="left:${pc(t)}%;width:${100/n}%"></div>`;
   const A=iso(a),Z=iso(z);
   const h=rows.map(r=>{
@@ -80,22 +82,21 @@ function frise(rows,lw,label,vide,bh=28){
 }
 function mois(){
   const m=all();
-  frise(rooms.filter(r=>!r.cache).map(r=>({id:r.id,s:r.suivi,items:m.filter(b=>b.room===r.id),head:`<div class="gl">${esc(r.name)}</div>`})),innerWidth<700?100:118,b=>esc([b.film||b.montage||b.title,b.film&&b.montage].filter(Boolean).join(' · ')),'Aucune salle à afficher.');
+  frise(rooms.filter(r=>!r.cache).map(r=>({id:r.id,s:r.suivi,items:m.filter(b=>b.room===r.id),head:`<div class="gl">${esc(r.name)}</div>`})),innerWidth<700?100:118,b=>esc([nu(b.film)||b.montage||b.title,b.film&&b.montage].filter(Boolean).join(' · ')),'Aucune salle à afficher.');
 }
-/* Les films numérotés (TITRE-1, TITRE-2…) sont réunis sous un seul nom */
 function parFilm(){
-  const L=all().filter(blocks),nom=b=>b.film||(b.montage?'Sans film : '+b.montage:b.title),base=n=>n.replace(/[\s-]+\d+$/,''),n={};
-  for(const b of L){const x=nom(b),k=norm(base(x));(n[k]??=new Set()).add(norm(x))}
+  const L=all().filter(blocks),nom=b=>b.film||(b.montage?'Sans film : '+b.montage:b.title),base=nu;
   const M=new Map();
-  for(const b of L){const x=nom(b),k=norm(base(x)),g=n[k].size>1,id=g?k:norm(x);if(!M.has(id))M.set(id,{id,name:g?base(x):x,items:[]});M.get(id).items.push(b)}
+  for(const b of L){const x=nom(b),id=norm(base(x));if(!M.has(id))M.set(id,{id,name:base(x),items:[]});M.get(id).items.push(b)}
   return M;
 }
 const cort=b=>rname(b.room).replace(/^(Salle)\s+0?/i,'$1 ').replace('STPL Maroc','STPL');
 function films(){
   const M=parFilm();if(S.film&&M.has(S.film))return fiche(M.get(S.film));S.film=null;
-  const a=iso(first(S.day)),z=iso(addM(first(S.day),3)-1);
+  /* Défile vers la droite jusqu'à 3 semaines après la dernière réservation */
+  const a0=first(S.day),z0=Math.min(a0+1100,live.reduce((q,b)=>blocks(b)?Math.max(q,num(b.end)+21):q,addM(a0,3)-1)),a=iso(a0),z=iso(z0);
   const R=[...M.values()].map(f=>({f,L:f.items.filter(b=>b.start<=z&&b.end>=a)})).filter(x=>x.L.length).map(x=>({...x,d:x.L.reduce((q,b)=>q+(p=>p?len(p):0)(b.start>=a&&b.end<=z?b:{...b,start:b.start<a?a:b.start,end:b.end>z?z:b.end}),0),min:x.L.reduce((q,b)=>b.start<q?b.start:q,'9')})).sort((x,y)=>x.min<y.min?-1:x.min>y.min?1:x.f.name.localeCompare(y.f.name,'fr'));
-  frise(R.map(({f,d,L})=>({id:f.id,items:f.items,head:`<button class="gl" data-film="${esc(f.id)}">${esc(f.name)}<small>${d} jour${d>1?'s':''}</small></button>`})),innerWidth<700?112:170,b=>`${esc(b.montage||'')}<br>${esc(cort(b))}`,'Aucun film sur ces trois mois.',42);
+  frise(R.map(({f,d,L})=>({id:f.id,items:f.items,head:`<button class="gl" data-film="${esc(f.id)}">${esc(f.name)}<small>${d} jour${d>1?'s':''}</small></button>`})),innerWidth<700?112:170,b=>`${esc(b.montage||'')}<br>${esc(cort(b))}`,'Aucun film sur cette période.',42,z0);
 }
 function fiche(f){
   lastPlan='';const T=iso(today()),L=f.items.slice().sort((x,y)=>x.start<y.start?-1:1),up=L.filter(b=>b.end>=T),pa=L.filter(b=>b.end<T).reverse(),J=l=>l.reduce((q,b)=>q+len(b),0),j=n=>n+(n>1?' jours':' jour');
@@ -104,20 +105,31 @@ function fiche(f){
   $('view').innerHTML=`<div class="list" style="max-width:900px"><div class="fic"><button data-film="">‹ Tous les films</button></div><div class="fic"><i style="${paint(L[L.length-1])}"></i><h2>${esc(f.name)}</h2></div><p style="margin:8px 0 0">${pr.length?'Production : '+esc(pr.join(', '))+'. ':''}${j(J(L))} de salle au total, du ${fy(num(L[0].start))} au ${fy(Math.max(...L.map(b=>num(b.end))))}.</p>
   <div class="tot"><div><h2>Par personne au montage</h2>${par(b=>b.montage)}</div><div><h2>Par salle</h2>${par(b=>rname(b.room))}</div></div>${ul('En cours et à venir',up)}${ul('Passées',pa)}</div>`;
 }
-/* Numéro de semaine : même film et même personne au montage. Repart à 1 après plus de 4 semaines sans réservation */
-let wkM=new Map(),wkL,wkO,wkR;
-function semaines(){
-  if(wkL===live&&wkO===old&&wkR===rooms)return wkM;wkL=live;wkO=old;wkR=rooms;wkM=new Map();const G=new Map();
-  for(const b of all()){if(!blocks(b))continue;const k=norm(b.film||b.montage?(b.film||'')+' '+(b.montage||''):b.title).split(/[^a-z0-9]+/).filter(Boolean).sort().join(' ');if(!G.has(k))G.set(k,[]);G.get(k).push(b)}
-  for(const L of G.values()){
-    const W=[...new Set(L.flatMap(b=>{const o=[];for(let w=mon(num(b.start));w<=num(b.end);w+=7)o.push(w);return o}))].sort((x,y)=>x-y),S=[];
-    for(const w of W){const l=S[S.length-1];if(l&&w-l[l.length-1]<=35)l.push(w);else S.push([w])}
-    const at=new Map();for(const l of S)l.forEach((w,i)=>at.set(w,[i+1,l.length]));
-    for(const b of L){if(/-\d+$/.test(b.film||''))continue;const x=at.get(mon(num(b.start))),y=at.get(mon(num(b.end)));if(x[1]>1)wkM.set(b.id,{n:x[0]===y[0]?''+x[0]:x[0]+'-'+y[0],t:x[1]})}
+/* Numéro de semaine : un compteur par film et par monteur. Seules les semaines réservées comptent.
+   Une réservation à deux monteurs compte pour chacun. Le compteur repart à 1 après 6 mois sans réservation. */
+const mots=t=>norm(t).split(/[^a-z0-9]+/).filter(Boolean).sort().join(' '),gens=b=>String(b.montage||'').split(/\s*(?:[\/,&+]|\bet\b)\s*/).filter(Boolean);
+function compter(list){
+  const G=new Map(),M=new Map();
+  for(const b of list){if(!blocks(b))continue;const P=b.film||b.montage?gens(b):[],F=b.film||b.montage?nu(b.film):b.title;
+    for(const p of P.length?P:['']){const k=mots(F+' '+p);if(!G.has(k))G.set(k,{p,L:[]});const g=G.get(k);g.p||=p;g.L.push(b)}}
+  for(const {p,L} of G.values()){
+    const W=[...new Set(L.flatMap(b=>{const o=[];for(let w=mon(num(b.start));w<=num(b.end);w+=7)o.push(w);return o}))].sort((x,y)=>x-y),S=[],at=new Map();
+    for(const w of W){const l=S[S.length-1];if(l&&w-l[l.length-1]<=183)l.push(w);else S.push([w])}
+    for(const l of S)l.forEach((w,i)=>at.set(w,[i+1,l.length]));
+    for(const b of L){const x=at.get(mon(num(b.start))),y=at.get(mon(num(b.end)));if(!M.has(b.id))M.set(b.id,[]);M.get(b.id).push({p:p||'',a:x[0],n:x[0]===y[0]?''+x[0]:x[0]+'-'+y[0],t:x[1]})}
   }
-  return wkM;
+  return M;
 }
-const wk=b=>semaines().get(b.id),wt=b=>{const w=wk(b);return w?`semaine ${w.n} sur ${w.t}`:''};
+let wkM=new Map(),wkL,wkO,wkR;
+function semaines(){if(wkL!==live||wkO!==old||wkR!==rooms){wkL=live;wkO=old;wkR=rooms;wkM=compter(all())}return wkM}
+const wk=b=>{const L=semaines().get(b.id);if(!L||!(b.film&&b.montage||L.some(x=>x.t>1)))return null;return{n:[...new Set(L.map(x=>x.n))].join('/'),L}};
+const wt=b=>{const w=wk(b);return w?w.L.map(x=>`semaine ${x.n} sur ${x.t}${x.p?' pour '+x.p:''}`).join(', '):''};
+/* À l'enregistrement, un titre numéroté reçoit le numéro calculé, pour que la feuille Google soit juste aussi */
+function renum(it){
+  if(!it.some(i=>man(i.data.film)))return it;const ids=new Set(it.map(i=>i.id)),M=compter([...all().filter(b=>!ids.has(b.id)),...it.map(i=>({...i.data,id:i.id}))]);
+  for(const i of it){const x=M.get(i.id);if(man(i.data.film)&&x)i.data={...i.data,film:nu(i.data.film)+'-'+x[0].a}}
+  return it;
+}
 const card=(b,w)=>`<button class="card ${b.option?'o':''}" data-b="${esc(b.id)}" style="${paint(b)}">${b.option?'<i>Option</i> ':''}${txt(b)}<small>${w?esc(rname(b.room))+' · ':''}${span(b)}${w?' '+b.end.slice(0,4):''}${wt(b)?' · '+wt(b):''}</small>${b.note?`<small>${esc(b.note)}</small>`:''}</button>`;
 function jour(){
   lastPlan='';const a=mon(S.day),D=iso(S.day),t=today();
@@ -152,7 +164,7 @@ function open(b,ro){
   $('dt').textContent=n?'Réserver une salle':ro?'Réservation':'Modifier la réservation';
   $('f-room').innerHTML=rooms.filter(r=>!r.cache||r.id===b.room).map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   $('f-rep').innerHTML=Array.from({length:26},(_,i)=>`<option value="${i+1}">${i?`${i+1} semaines d'affilée`:'Non'}</option>`).join('');
-  for(const k of ['film','montage','prod'])$('k-'+k).innerHTML=[...new Set(live.filter(x=>blocks(x)).map(x=>x[k]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'fr')).map(x=>`<option value="${esc(x)}">`).join('');
+  for(const k of ['film','montage','prod'])$('k-'+k).innerHTML=[...new Set(live.filter(x=>blocks(x)).map(x=>k==='film'?nu(x.film):x[k]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'fr')).map(x=>`<option value="${esc(x)}">`).join('');
   if(ro&&b.title&&!b.film&&!b.montage)b={...b,film:b.title};
   FI.forEach(k=>{const e=$('f-'+k);if(e.type==='checkbox')e.checked=!!b[k];else e.value=b[k]??(k==='rep'?'1':'');e.disabled=!!ro});
   $('rep').hidden=!n;$('del').hidden=n||ro;$('copy').hidden=n||!canW;$('ok').hidden=!!ro;$('err').hidden=true;$('sw').parentElement.hidden=!!ro;sw();kind();
@@ -164,7 +176,7 @@ const fresh=(r,s,e)=>({film:'',montage:'',prod:'',room:r||rooms.find(x=>!x.cache
 $('fm').addEventListener('input',e=>{
   const k=e.target.id.slice(2),v=e.target.type==='checkbox'?e.target.checked:e.target.value;S.form[k]=v;$('err').hidden=true;
   if(k==='room'||k==='annexe')kind();
-  if(k==='film'&&v){const m=live.slice().reverse().find(x=>norm(x.film)===norm(v));if(m){if(!S.form.picked){S.form.color=m.color;sw()}if(m.prod&&!S.form.prod){S.form.prod=m.prod;$('f-prod').value=m.prod}}}
+  if(k==='film'&&v){const m=live.slice().reverse().find(x=>norm(nu(x.film))===norm(nu(v)));if(m){if(!S.form.picked){S.form.color=m.color;sw()}if(m.prod&&!S.form.prod){S.form.prod=m.prod;$('f-prod').value=m.prod}}}
   if(k==='start'&&v&&(!S.form.end||S.form.end<v)){S.form.end=v;$('f-end').value=v}
 });
 $('sw').onclick=e=>{const c=e.target.dataset.c;if(c){S.form.color=c;S.form.picked=true;sw()}};
@@ -187,7 +199,7 @@ $('fm').onsubmit=async e=>{
   const items=(same?[d]:Array.from({length:N},(_,i)=>parts({...d,start:iso(num(d.start)+7*i),end:iso(num(d.end)+7*i)},f.weekend)).flat()).map((x,i)=>({id:i||!f.id?nid():f.id,data:x}));
   const was=f.id&&live.find(b=>b.id===f.id);$('ok').disabled=true;
   try{
-    await store(items);$('dlg').close();
+    renum(items);await store(items);$('dlg').close();
     toast(f.id?'Réservation modifiée':items.length>1?items.length+' réservations ajoutées, hors week-end':'Réservation ajoutée',back(items,was));
   }catch(x){
     if(x.conflict){
@@ -231,7 +243,7 @@ function paste(r,d){
   if(!!room(r)?.suivi!==!!room(c.room)?.suivi)return toast('Cette copie ne peut pas être collée dans cette colonne.');
   const o=blocks(to)&&all().find(b=>b.room===r&&blocks(b)&&P.some(p=>hit(b,p)));
   if(o)return toast(`${rname(r)} est déjà prise : ${o.title}, ${span(o)}`);
-  const it=P.map(p=>({id:nid(),data:body(p)}));toast('Collage…');
+  const it=renum(P.map(p=>({id:nid(),data:body(p)})));toast('Collage…');
   queue=queue.then(()=>store(it)).then(()=>toast(`Collé : ${rname(r)}, ${span(to)}${P.length>1?', hors week-end':''}`,back(it)),x=>{toast(x.conflict?`${rname(r)} vient d’être prise : ${x.conflict[0].title}`:why(x));oops(x)});
 }
 const neuf=(r,s,e=s)=>S.clip?paste(r,s):open(fresh(r,s,e));
@@ -318,7 +330,7 @@ function mvEnd(ok){
   if(!ok||(to.room===b.room&&to.start===b.start&&to.end===b.end&&P.length===1))return render();
   if(m.bad){render();return toast(`${rname(to.room)} est déjà prise : ${m.bad.title}, ${span(m.bad)}`)}
   const put=x=>{live=live.map(o=>o.id===x.id?x:o);draw()};put(P[0]);
-  const it=P.map((p,i)=>({id:i?nid():b.id,data:body(p)}));
+  const it=renum(P.map((p,i)=>({id:i?nid():b.id,data:body(p)})));
   queue=queue.then(()=>store(it)).then(()=>toast(`${b.title} : ${rname(to.room)}, ${span(to)}${P.length>1?', hors week-end':''}`,back(it,b)),
     x=>{put(b);oops(x);toast(x.conflict?`${rname(to.room)} vient d’être prise : ${x.conflict[0].title}`:why(x))});
 }
