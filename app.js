@@ -54,7 +54,7 @@ function planning(){
     const L=all().filter(b=>b.room===r.id&&b.start<=Z&&b.end>=A).sort((x,y)=>x.start<y.start?-1:1);
     const ends=[];L.forEach(b=>{let l=ends.findIndex(e=>e<b.start);if(l<0)l=ends.length;ends[l]=b.end;b._l=l});
     L.forEach(b=>{const m=L.filter(o=>hit(o,b)).reduce((x,o)=>Math.max(x,o._l+1),1),s=Math.max(num(b.start),a)-a,e=Math.min(num(b.end),z)-a;
-      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''} ${wk(b)&&s===e?'nw':''}" data-b="${esc(b.id)}" title="${esc([b.title,span(b),wt(b)].filter(Boolean).join(' · '))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}"><span>${wk(b)?`<u>${wk(b).n}</u>`:''}${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
+      h+=`<button class="b ${b.option?'o':''} ${s===e?'one':''} ${canW&&!b.arch?'mvb':''} ${wk(b)&&s===e?'nw':''}" data-b="${esc(b.id)}" title="${esc([b.title,span(b),wt(b)].filter(Boolean).join(' · '))}" style="grid-area:${s+2}/${i+2}/${e+3}/${i+3};${paint(b)};${m>1?`width:calc(${100/m}% - 4px);margin-left:calc(${100*b._l/m}% + 2px)`:''}">${wk(b)?`<u>${wk(b).n}</u>`:''}<span>${b.option?'<i>Option</i> ':''}${txt(b)}</span></button>`});
   });
   const k=S.view+a,x=V.scrollLeft,y=V.scrollTop;V.innerHTML=h+'</div>';
   if(lastPlan===k){V.scrollLeft=x;V.scrollTop=y}else{V.scrollTop=0;V.scrollLeft=x}
