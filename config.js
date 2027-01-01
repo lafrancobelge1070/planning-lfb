@@ -1,6 +1,6 @@
 /* Les deux seules lignes à vérifier avant la mise en ligne. */
 window.LFB_CONFIG = {
-  CLIENT_ID: '559993144160-46p4l2br3amkmqrfrgdki2ia2sq7inf5.apps.googleusercontent.com', // identifiant créé dans Google Cloud
-  SHEET_ID: '1r8vslrLqNSsmc5TZZx3g1cZQxcZeKHawV81puKWCmbc', // feuille Google du planning
+  CLIENT_ID: '680423790280-oa8at5ga20ltic5bm6l7ocqps8ijjm2b.apps.googleusercontent.com', // identifiant créé dans Google Cloud
+  SHEET_ID: '13kDaUmnOSqnxNLmQXAi6MNgkzb5hoZ3HP0AMwCayojc', // feuille Google du planning
   TAB: 'PLANNING'
 };

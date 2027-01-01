@@ -5,6 +5,9 @@
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets', EMAIL = 'https://www.googleapis.com/auth/userinfo.email';
   const HERE = location.origin + location.pathname.replace(/index\.html$/, '');
   const ls = { get: k => { try { return JSON.parse(localStorage.getItem('lfb.' + k)); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('lfb.' + k) : localStorage.setItem('lfb.' + k, JSON.stringify(v)); } catch {} } };
+  /* Changement de Workspace ou de feuille : on oublie l'ancien compte et l'ancienne copie, sinon Google refuserait la connexion */
+  const lieu = C.CLIENT_ID + ' ' + C.SHEET_ID;
+  if (ls.get('lieu') !== lieu) { if (ls.get('lieu') || ls.get('email')) ['token', 'email', 'copie', 'state'].forEach(k => ls.set(k, null)); ls.set('lieu', lieu); }
   const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
   const today = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
   let meta = null, cutRow = 0, cut = '', known = new Map(), people = new Set(), rooms = [], cur = [];
