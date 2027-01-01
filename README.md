@@ -35,6 +35,10 @@ Dans GitHub, ouvrez `config.js`, cliquez sur le crayon, remplacez `A_REMPLIR.app
 1. Partagez la feuille Google avec vos collaborateurs, en **Éditeur** pour ceux qui réservent, en **Lecteur** pour les autres.
 2. Envoyez-leur l'adresse de l'application.
 
+## Mettre à jour l'application
+
+Dans le dépôt GitHub, **Add file > Upload files**, déposez les nouveaux fichiers, puis **Commit changes**. Ils remplacent les anciens. Fermez et rouvrez l'application après quelques minutes.
+
 ## Installation par chacun
 
 - **iPhone** : ouvrir l'adresse dans Safari, puis Partager > Sur l'écran d'accueil.
@@ -43,8 +47,12 @@ Dans GitHub, ouvrez `config.js`, cliquez sur le crayon, remplacez `A_REMPLIR.app
 
 ## Règles à respecter dans la feuille
 
+- Dans l'application, une période de plusieurs semaines est découpée du lundi au vendredi, sauf si « Inclure le samedi et le dimanche » est coché.
+- L'application ajoute des dates en bas de la feuille quand une réservation dépasse la dernière.
 - L'onglet s'appelle `PLANNING`. La ligne 1 porte les noms de salles, la colonne A les dates, un jour par ligne.
 - N'ajoutez pas et ne supprimez pas de ligne au milieu du calendrier.
+- L'onglet `À FAIRE` contient la liste TODO. Pour ajouter une personne, écrivez son nom dans la colonne « Personnes ».
+- PRÉSENCES occupe trois colonnes côte à côte : seule la première porte un titre.
 - L'onglet masqué `APP_LIBELLES` mémorise comment découper certains libellés en film, montage et production. Ne le supprimez pas.
 - Les réservations commencées il y a plus de 60 jours sont en lecture seule dans l'application.
 
