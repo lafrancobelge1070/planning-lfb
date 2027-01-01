@@ -34,7 +34,7 @@ h1{font-size:22px;font-weight:800;line-height:1.05;margin:0}
 .tabs button{border:0;background:none;min-height:38px}
 .tabs [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
 .grow{flex:1}
-#todo{background:#ffe14d;color:#111418;border-color:#e0bf00;font-weight:800}#todo[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+#todo{background:#ffe14d;color:#111418;border-color:#e0bf00;font-weight:800}#todo{position:relative;overflow:visible}#todo i{position:absolute;top:-7px;right:-9px;min-width:23px;height:23px;padding:0 6px;border-radius:12px;background:#d91f1a;color:#fff;border:2px solid var(--bg);font:800 13px/19px Figtree,system-ui,sans-serif;text-align:center;pointer-events:none}#todo[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px}
 .nav b{font-size:18px;font-weight:800}
 .nav input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--raise);padding:0 10px}
@@ -200,9 +200,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#0a5cff;flex:none}
 </style>
 <div id="login" hidden><img src="icons/192.png" alt=""><h2>Planning LFB</h2><p id="lmsg">Connectez-vous avec le compte Google de votre société.</p><button id="lgo" class="main">Continuer avec Google</button><button id="linst">Installer l’application</button></div>
 <div id="toast" role="status" hidden><span></span><button>Annuler</button></div>
-<script src="config.js?v=11"></script>
-<script src="sync.js?v=11"></script>
-<script src="google.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="sync.js?v=12"></script>
+<script src="google.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

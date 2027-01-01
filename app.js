@@ -31,7 +31,7 @@ let WEEKS=10;
 function render(){
   document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.view));
   $('nav').hidden=S.view==='recherche'||S.view==='todo'||(S.view==='films'&&!!S.film);$('snav').hidden=S.view!=='recherche';
-  const nt=(taches||[]).filter(t=>!t.ok).length;$('todo').textContent=nt?'TODO '+nt:'TODO';$('todo').hidden=!rooms.length;
+  const nt=(taches||[]).filter(t=>!t.ok).length;$('todo').innerHTML='TODO'+(nt?`<i>${nt>99?'99+':nt}</i>`:'');$('todo').setAttribute('aria-label',nt?`TODO, ${nt} à faire`:'TODO');$('todo').hidden=!rooms.length;
   $('add').hidden=!canW||!rooms.length||S.view==='todo';$('cfg').hidden=!rooms.length;
   if(document.activeElement!==$('goto'))$('goto').value=iso(S.day);
   ({planning,mois,films,jour,todo,recherche})[S.view]();
